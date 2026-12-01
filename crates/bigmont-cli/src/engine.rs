@@ -6,16 +6,16 @@
 //! checked run (on the GPU or on the CPU) or whose CPU re-check failed the check.
 //!
 //! Device-level GPU failures (a lost device, a GPU wait longer than the poll timeout, an
-//! uncaptured wgpu error; see `bigmont_core::gpu::Gpu::check_health`) are recovered: the device
+//! uncaptured wgpu error; see `megamath::gpu::Gpu::check_health`) are recovered: the device
 //! and its runners are dropped, the device is re-opened and the whole bucket is re-run. After
 //! `Options::device_retries` re-opens within one `verdicts` call the engine gives up on the GPU and
 //! answers on the CPU for the rest of the process. Verdicts are correct in every path: a failed
 //! GPU run contributes nothing, the bucket is redone from scratch.
 
 use crate::tune;
-use bigmont_core::gpu::{AdapterSelector, Gpu, is_device_error};
-use bigmont_core::kernel::KernelConfig;
-use bigmont_core::runner::{Runner, Verdict};
+use megamath::gpu::{AdapterSelector, Gpu, is_device_error};
+use megamath::kernel::KernelConfig;
+use megamath::runner::{Runner, Verdict};
 use num_bigint::BigUint;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -525,7 +525,7 @@ impl Engine {
             let same = !forced_change
                 && lost_info
                     .as_ref()
-                    .is_some_and(|old| bigmont_core::gpu::same_adapter(old, &g.info));
+                    .is_some_and(|old| megamath::gpu::same_adapter(old, &g.info));
             match reopen_decision(self.opts.backend, same, g.has_subgroups) {
                 Reopen::Keep => {}
                 Reopen::Retune => {
@@ -1042,8 +1042,8 @@ mod tests {
 
     #[test]
     fn a_retargeted_kernel_is_self_tested_once_and_a_failure_is_remembered() {
-        use bigmont_core::kernel::Variant;
-        use bigmont_core::scheme::LimbScheme;
+        use megamath::kernel::Variant;
+        use megamath::scheme::LimbScheme;
         let gpu = match Gpu::new() {
             Ok(g) => g,
             Err(e) => {

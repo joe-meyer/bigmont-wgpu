@@ -1,9 +1,9 @@
 //! The general Montgomery multiply kernel against the oracle, both limb schemes.
 mod common;
-use bigmont_core::gpu::run_mul_async;
-use bigmont_core::kernel::{KernelConfig, Variant};
-use bigmont_core::scheme::LimbScheme;
 use bigmont_oracle::*;
+use megamath::gpu::run_mul_async;
+use megamath::kernel::{KernelConfig, Variant};
+use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 use num_traits::One;
 
@@ -104,7 +104,7 @@ fn repeated_multiplication_chains_like_the_oracle() {
 
 #[test]
 fn the_multiply_source_is_generated_for_the_right_targets() {
-    use bigmont_core::kernel::Target;
+    use megamath::kernel::Target;
     let c13 = KernelConfig::for_bits_scheme(LimbScheme::Limb13, 2029, 8, 64, Variant::Unrolled);
     assert!(c13.try_mul_wgsl_for(Target::Native).is_ok());
     assert!(c13.try_mul_wgsl_for(Target::Browser).is_ok());

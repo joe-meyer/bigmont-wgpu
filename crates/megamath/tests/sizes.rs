@@ -1,8 +1,8 @@
 mod common;
-use bigmont_core::gpu::{Batch, Gpu, run_async};
-use bigmont_core::kernel::{KernelConfig, Packing, Squaring, Variant};
-use bigmont_core::scheme::LimbScheme;
 use bigmont_oracle::*;
+use megamath::gpu::{Batch, Gpu, run_async};
+use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
+use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 use num_traits::One;
 

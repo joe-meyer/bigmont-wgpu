@@ -1,14 +1,14 @@
 //! Phase 0 speed spike: validates each kernel configuration against the oracle, then measures
 //! Montgomery squarings per second.
 //!
-//!   cargo run --release -p bigmont-core --example spike
-//!   cargo run --release -p bigmont-core --example spike -- --list
-//!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p bigmont-core --example spike
-//!   cargo run --release -p bigmont-core --example spike -- --quick     (fewer configurations)
-//!   cargo run --release -p bigmont-core --example spike -- --max-count 131072   (raise the batch cap)
-//!   cargo run --release -p bigmont-core --example spike -- --max-squarings 64    (cap the amortisation, default 256)
-//!   cargo run --release -p bigmont-core --example spike -- --fixed-count 65536   (same batch size for every row; needs --max-count >= it to avoid clamping)
-//!   cargo run --release -p bigmont-core --example spike -- --variant unrolled    (rolled (default) or unrolled kernel; unrolled skips tpi 1)
+//!   cargo run --release -p megamath --example spike
+//!   cargo run --release -p megamath --example spike -- --list
+//!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example spike
+//!   cargo run --release -p megamath --example spike -- --quick     (fewer configurations)
+//!   cargo run --release -p megamath --example spike -- --max-count 131072   (raise the batch cap)
+//!   cargo run --release -p megamath --example spike -- --max-squarings 64    (cap the amortisation, default 256)
+//!   cargo run --release -p megamath --example spike -- --fixed-count 65536   (same batch size for every row; needs --max-count >= it to avoid clamping)
+//!   cargo run --release -p megamath --example spike -- --variant unrolled    (rolled (default) or unrolled kernel; unrolled skips tpi 1)
 //!
 //! Each configuration is timed at 2 squarings per dispatch and at progressively longer dispatches
 //! (up to a predicted 0.4 s, stopping once one takes 0.2 s), so the fixed per-dispatch cost can be
@@ -19,9 +19,9 @@
 //! Run benchmarks in a single process (this example does). The exit status is nonzero if any
 //! configuration failed validation, was rejected, or failed to benchmark.
 
-use bigmont_core::gpu::{Batch, Gpu, Run, run_async};
-use bigmont_core::kernel::{KernelConfig, Variant};
 use bigmont_oracle::{LIMB_MASK, LIMBS, mont_square_chain, unpack_limbs};
+use megamath::gpu::{Batch, Gpu, Run, run_async};
+use megamath::kernel::{KernelConfig, Variant};
 use num_bigint::BigUint;
 
 const BITS: u32 = 2029;

@@ -1,5 +1,5 @@
-use bigmont_core::kernel::{KernelConfig, Packing, Squaring, Target, Variant};
-use bigmont_core::scheme::{Caps, LimbScheme};
+use megamath::kernel::{KernelConfig, Packing, Squaring, Target, Variant};
+use megamath::scheme::{Caps, LimbScheme};
 
 const PRELUDE: &str = "enable subgroups;\ndiagnostic(off, subgroup_uniformity);\n";
 

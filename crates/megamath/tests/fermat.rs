@@ -3,11 +3,11 @@
 //! its checks for each shape the device supports (strict: an unsupported shape fails unless
 //! BIGMONT_ALLOW_SKIP=1).
 mod common;
-use bigmont_core::gpu::Gpu;
-use bigmont_core::kernel::{KernelConfig, Packing, Squaring, Variant};
-use bigmont_core::runner::Runner;
-use bigmont_core::scheme::LimbScheme;
 use bigmont_oracle::*;
+use megamath::gpu::Gpu;
+use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
+use megamath::runner::Runner;
+use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 use num_traits::One;
 use std::collections::BTreeMap;

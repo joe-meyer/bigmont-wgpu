@@ -2,9 +2,9 @@
 //! (the same path the kernels use), by writing the `subgroup_size` and `subgroup_invocation_id`
 //! built-ins from a workgroup of 64 invocations.
 //!
-//!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p bigmont-core --example subgroup_probe
+//!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example subgroup_probe
 
-use bigmont_core::gpu::Gpu;
+use megamath::gpu::Gpu;
 
 const SRC: &str = "
 @group(0) @binding(0) var<storage, read_write> out: array<u32>;

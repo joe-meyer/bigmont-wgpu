@@ -42,27 +42,12 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "bigmont-cli"
 version = "0.1.0-alpha.1"
 dependencies = [
- "bigmont-core",
  "bigmont-cpu",
  "bigmont-oracle",
+ "megamath",
  "num-bigint",
  "num-traits",
  "pollster",
- "wgpu",
-]
-
-[[package]]
-name = "bigmont-core"
-version = "0.1.0-alpha.1"
-dependencies = [
- "ash",
- "bigmont-oracle",
- "bytemuck",
- "naga 30.0.2",
- "num-bigint",
- "num-traits",
- "pollster",
- "web-time",
  "wgpu",
 ]
 
@@ -87,7 +72,7 @@ dependencies = [
 name = "bigmont-wasm"
 version = "0.1.0-alpha.1"
 dependencies = [
- "bigmont-core",
+ "megamath",
  "num-bigint",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -474,6 +459,21 @@ name = "macro_rules_attribute-proc_macro"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
+
+[[package]]
+name = "megamath"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "ash",
+ "bigmont-oracle",
+ "bytemuck",
+ "naga 30.0.2",
+ "num-bigint",
+ "num-traits",
+ "pollster",
+ "web-time",
+ "wgpu",
+]
 
 [[package]]
 name = "naga"

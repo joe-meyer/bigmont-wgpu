@@ -2,7 +2,7 @@
 //! at one operand size (default the 2,029-bit class), each through `KernelConfig::for_bits_scheme`
 //! and `gpu::run`.
 //!
-//!   BIGMONT_ADAPTER=4070 cargo run --release -p bigmont-core --example scheme_compare
+//!   BIGMONT_ADAPTER=4070 cargo run --release -p megamath --example scheme_compare
 //!   ... -- --bits 2029 --count 65536 --runs 3 --tpis 4,8,16 --wgs 64,128,256 --schemes 13,32
 //!   ... -- --schemes 13,32 --squarings fused,symmetric,symmetric-pairs   (pairs: 13-bit only)
 //!
@@ -13,9 +13,9 @@
 //! status is nonzero. Schemes the adapter cannot run (see `KernelConfig::requires`) are skipped
 //! with a note.
 
-use bigmont_core::gpu::{Batch, Gpu, run_async};
-use bigmont_core::kernel::{KernelConfig, Packing, Squaring, Variant, parse_squaring};
-use bigmont_core::scheme::LimbScheme;
+use megamath::gpu::{Batch, Gpu, run_async};
+use megamath::kernel::{KernelConfig, Packing, Squaring, Variant, parse_squaring};
+use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 
 const BUDGET: f64 = 0.4;

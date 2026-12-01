@@ -2,10 +2,10 @@
 //! which GPU paths it could cover (CI prints this next to the skip summary). It never fails: a
 //! machine with no adapter prints "none".
 //!
-//!   cargo run -p bigmont-core --example adapter_report
-//!   BIGMONT_ADAPTER=llvmpipe BIGMONT_BACKEND=Vulkan cargo run -p bigmont-core --example adapter_report
+//!   cargo run -p megamath --example adapter_report
+//!   BIGMONT_ADAPTER=llvmpipe BIGMONT_BACKEND=Vulkan cargo run -p megamath --example adapter_report
 
-use bigmont_core::gpu::Gpu;
+use megamath::gpu::Gpu;
 
 fn main() {
     println!("adapters wgpu can see:");

@@ -1,6 +1,6 @@
 //! Records a skipped GPU test in the file named by `BIGMONT_SKIP_LOG`, if set.
 //!
-//! The one copy of this code: `bigmont-core`'s `tests/common/mod.rs` declares it as a module and
+//! The one copy of this code: `megamath`'s `tests/common/mod.rs` declares it as a module and
 //! `bigmont-cli`'s `tests/common/mod.rs` includes this same file with `#[path]`. CI summarises the
 //! file (`.github/scripts/skip_summary.py`) so reduced GPU coverage is visible instead of reading
 //! as a pass. The log is only ever appended to, so delete it before a local run that you want to

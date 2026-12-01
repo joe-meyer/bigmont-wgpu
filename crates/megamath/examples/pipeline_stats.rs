@@ -2,7 +2,7 @@
 //! reports about it (VK_KHR_pipeline_executable_properties): registers, LDS, scratch (spills),
 //! instruction counts, and save any text internal representation (for example AMD ISA).
 //!
-//!   cargo run --release -p bigmont-core --example pipeline_stats -- TPI WG [DEVICE_NAME_SUBSTRING [rolled|unrolled [wgpu|flags|plain [fused|symmetric|symmetric-pairs]]]]
+//!   cargo run --release -p megamath --example pipeline_stats -- TPI WG [DEVICE_NAME_SUBSTRING [rolled|unrolled [wgpu|flags|plain [fused|symmetric|symmetric-pairs]]]]
 //!
 //! Mode `wgpu` (default) mirrors what wgpu-hal 30.0.2 does for a compute pipeline on a device that
 //! has Features::SUBGROUP: VK_EXT_subgroup_size_control (Vulkan 1.3 feature) is enabled and the stage
@@ -23,7 +23,7 @@
 use std::ffi::{CStr, CString};
 
 use ash::vk;
-use bigmont_core::kernel::{KernelConfig, Variant, parse_squaring};
+use megamath::kernel::{KernelConfig, Variant, parse_squaring};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

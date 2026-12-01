@@ -1,4 +1,4 @@
-use bigmont_core::kernel::{KernelConfig, Target, Variant};
+use megamath::kernel::{KernelConfig, Target, Variant};
 
 const PRELUDE: &str = "enable subgroups;\ndiagnostic(off, subgroup_uniformity);\n";
 

@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bigmont-core = { path = "../bigmont-core" }
+megamath = { path = "../megamath" }
 bigmont-cpu = { path = "../bigmont-cpu" }
 bigmont-oracle = { path = "../bigmont-oracle" }
 num-bigint = "0.5"

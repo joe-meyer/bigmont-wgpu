@@ -2,8 +2,8 @@
 pub mod faults;
 // Shared with bigmont-cli's tests, which include this same file.
 mod skip_log;
-use bigmont_core::gpu::Gpu;
-use bigmont_core::kernel::KernelConfig;
+use megamath::gpu::Gpu;
+use megamath::kernel::KernelConfig;
 use skip_log::log_skip;
 
 /// Strict by default: a missing adapter or an unsupported configuration fails the test, so a skip

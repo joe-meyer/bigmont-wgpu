@@ -2,7 +2,7 @@
 //! could be built from? Each kernel runs 8 independent dependent chains per lane, so throughput
 //! (not latency) is measured. Adapted from the equivalent probe in the gapsieve project.
 //!
-//!   BIGMONT_ADAPTER=4070 BIGMONT_BACKEND=vulkan cargo run --release -p bigmont-core --example mul_probe
+//!   BIGMONT_ADAPTER=4070 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example mul_probe
 //!
 //! Output: billions of chain steps per second per instruction type, and what that implies as an
 //! upper bound on squarings/s for each arithmetic design (ops per squaring / measured rate).

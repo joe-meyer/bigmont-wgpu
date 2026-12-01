@@ -9,7 +9,7 @@
 //! recomputation's copy, 2 = the span check's own passes, which also run with `fp.x == 0`). Every anchor must occur exactly once, so a generator change fails loudly
 //! instead of silently not injecting.
 #![allow(dead_code)]
-use bigmont_core::scheme::LimbScheme;
+use megamath::scheme::LimbScheme;
 
 /// The kernels' Montgomery-factor load, the line every fault after the loads is inserted after.
 const NINV_ANCHOR: &str = "let ninv = ninv_buf[ic]";

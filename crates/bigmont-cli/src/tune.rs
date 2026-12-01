@@ -1,11 +1,11 @@
 //! Autotuning and per-adapter self-validation: every kernel configuration is checked against the
 //! CPU references before it is timed, and the fastest verified one is cached per adapter and size.
 
-use bigmont_core::gpu::{Batch, Gpu, SquaringKernel, run_async};
-use bigmont_core::kernel::{KernelConfig, Packing, Squaring, Variant};
-use bigmont_core::runner::Runner;
-use bigmont_core::scheme::LimbScheme;
 use bigmont_oracle::{LIMB_BITS, XorShift64, limbs_for_bits, random_odd_modulus};
+use megamath::gpu::{Batch, Gpu, SquaringKernel, run_async};
+use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
+use megamath::runner::Runner;
+use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
 use std::collections::HashMap;

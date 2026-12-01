@@ -9,10 +9,10 @@
 
 use bigmont_cli::tune::SchemeChoice;
 use bigmont_cli::{formats, tune};
-use bigmont_core::gpu::Gpu;
-use bigmont_core::kernel::{KernelConfig, parse_squaring};
-use bigmont_core::runner::Runner;
-use bigmont_core::scheme::LimbScheme;
+use megamath::gpu::Gpu;
+use megamath::kernel::{KernelConfig, parse_squaring};
+use megamath::runner::Runner;
+use megamath::scheme::LimbScheme;
 use std::path::Path;
 use std::time::Instant;
 
@@ -57,7 +57,7 @@ fn main() {
         .map(|n| n.bits())
         .max()
         .expect("no candidates") as u32;
-    let gpu = Gpu::open(&bigmont_core::gpu::AdapterSelector::from_env()).expect("no GPU");
+    let gpu = Gpu::open(&megamath::gpu::AdapterSelector::from_env()).expect("no GPU");
     println!("adapter: {}", gpu.describe());
     let tuned = tune::autotune(&gpu, bits, None, true, choice).expect("autotune");
     println!(

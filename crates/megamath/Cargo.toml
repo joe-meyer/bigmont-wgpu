@@ -1,6 +1,6 @@
 [package]
-name = "bigmont-core"
-description = "Portable (wgpu) 2048-bit Montgomery arithmetic kernels"
+name = "megamath"
+description = "Algorithms on very large numbers on GPUs (wgpu) and CPUs: batched Montgomery arithmetic and Fermat tests"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

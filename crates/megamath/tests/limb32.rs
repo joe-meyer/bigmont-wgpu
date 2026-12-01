@@ -2,10 +2,10 @@
 //! other GPU tests: a missing adapter, SHADER_INT64 or subgroup width fails unless
 //! BIGMONT_ALLOW_SKIP=1.
 mod common;
-use bigmont_core::gpu::{Batch, Gpu, run_async};
-use bigmont_core::kernel::{KernelConfig, Squaring, Variant};
-use bigmont_core::scheme::LimbScheme;
 use bigmont_oracle::*;
+use megamath::gpu::{Batch, Gpu, run_async};
+use megamath::kernel::{KernelConfig, Squaring, Variant};
+use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 use num_traits::One;
 

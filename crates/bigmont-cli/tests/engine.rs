@@ -147,7 +147,7 @@ fn gpu_backend_matches_the_oracle_and_buckets_by_bit_length() {
 fn auto_falls_back_to_cpu_when_no_gpu_works() {
     // BIGMONT_ADAPTER selects an adapter that does not exist, so GPU open fails; Auto must still answer.
     let (ns, want) = batch();
-    let selector = bigmont_core::gpu::AdapterSelector {
+    let selector = megamath::gpu::AdapterSelector {
         name: Some("no-such-adapter-xyz".into()),
         ..Default::default()
     };
@@ -161,7 +161,7 @@ fn auto_falls_back_to_cpu_when_no_gpu_works() {
 
 #[test]
 fn forced_gpu_backend_errors_when_the_adapter_is_missing() {
-    let selector = bigmont_core::gpu::AdapterSelector {
+    let selector = megamath::gpu::AdapterSelector {
         name: Some("no-such-adapter-xyz".into()),
         ..Default::default()
     };
@@ -381,14 +381,14 @@ fn run_with_scheme(
     if !common::usable_gpu() {
         return None;
     }
-    let gpu = match bigmont_core::gpu::Gpu::new() {
+    let gpu = match megamath::gpu::Gpu::new() {
         Ok(g) => g,
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));
             return None;
         }
     };
-    if scheme == SchemeChoice::Only(bigmont_core::scheme::LimbScheme::Limb32) && !gpu.has_int64 {
+    if scheme == SchemeChoice::Only(megamath::scheme::LimbScheme::Limb32) && !gpu.has_int64 {
         common::record_skip("the adapter lacks SHADER_INT64");
         return None;
     }
@@ -420,7 +420,7 @@ fn run_with_scheme(
     // pairs build a different program from the tuned shape's at the class representative, and require
     // the engine to have self-tested exactly those, once each. 13-bit shapes never differ.
     use bigmont_cli::tune;
-    use bigmont_core::kernel::{KernelConfig, Variant};
+    use megamath::kernel::{KernelConfig, Variant};
     let text = std::fs::read_to_string(&cache).unwrap();
     let mut expected = std::collections::BTreeSet::new();
     let bit_lengths: std::collections::BTreeSet<u32> = ns.iter().map(|n| n.bits() as u32).collect();
@@ -459,7 +459,7 @@ fn run_with_scheme(
     );
     if matches!(
         scheme,
-        SchemeChoice::Only(bigmont_core::scheme::LimbScheme::Limb13)
+        SchemeChoice::Only(megamath::scheme::LimbScheme::Limb13)
     ) {
         assert_eq!(
             r.retarget_self_tests, 0,
@@ -472,7 +472,7 @@ fn run_with_scheme(
 #[test]
 fn the_engine_matches_the_oracle_with_the_13_bit_scheme_forced() {
     let Some((cache, _cleanup)) = run_with_scheme(
-        bigmont_cli::tune::SchemeChoice::Only(bigmont_core::scheme::LimbScheme::Limb13),
+        bigmont_cli::tune::SchemeChoice::Only(megamath::scheme::LimbScheme::Limb13),
         "scheme13",
     ) else {
         return;
@@ -490,7 +490,7 @@ fn the_engine_matches_the_oracle_with_the_13_bit_scheme_forced() {
 #[test]
 fn the_engine_matches_the_oracle_with_the_32_bit_scheme_forced() {
     let Some((cache, _cleanup)) = run_with_scheme(
-        bigmont_cli::tune::SchemeChoice::Only(bigmont_core::scheme::LimbScheme::Limb32),
+        bigmont_cli::tune::SchemeChoice::Only(megamath::scheme::LimbScheme::Limb32),
         "scheme32",
     ) else {
         return;
@@ -527,8 +527,8 @@ const SHORTER: u32 = 252; // same class (20 13-bit limbs), 8 32-bit limbs where 
 #[test]
 fn bit_length_252_shares_a_tuning_class_with_256_but_needs_fewer_32_bit_limbs() {
     use bigmont_cli::tune;
-    use bigmont_core::kernel::{KernelConfig, Variant};
-    use bigmont_core::scheme::LimbScheme::{Limb13, Limb32};
+    use megamath::kernel::{KernelConfig, Variant};
+    use megamath::scheme::LimbScheme::{Limb13, Limb32};
     assert_eq!(tune::limb_class(SHORTER), 20);
     assert_eq!(tune::limb_class(CLASS_REP), 20);
     assert_eq!(tune::class_bits(20), CLASS_REP);
@@ -563,10 +563,10 @@ fn a_retargeted_32_bit_kernel_that_is_smaller_than_the_self_tested_one_gives_ora
     // (so it does not depend on which 32-bit shape wins the timing): self-test at the class
     // representative, then run the retargeted kernel on 252-bit numbers.
     use bigmont_cli::tune;
-    use bigmont_core::gpu::Gpu;
-    use bigmont_core::kernel::{KernelConfig, Variant};
-    use bigmont_core::runner::Runner;
-    use bigmont_core::scheme::LimbScheme::Limb32;
+    use megamath::gpu::Gpu;
+    use megamath::kernel::{KernelConfig, Variant};
+    use megamath::runner::Runner;
+    use megamath::scheme::LimbScheme::Limb32;
     let gpu = match Gpu::new() {
         Ok(g) => g,
         Err(e) => {

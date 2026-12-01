@@ -2,9 +2,9 @@ use bigmont_cli::tune::{
     self,
     SchemeChoice::{self, Auto, Only},
 };
-use bigmont_core::gpu::Gpu;
-use bigmont_core::kernel::{KernelConfig, Packing, Squaring, Variant};
-use bigmont_core::scheme::LimbScheme::{Limb13, Limb32};
+use megamath::gpu::Gpu;
+use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
+use megamath::scheme::LimbScheme::{Limb13, Limb32};
 use std::path::{Path, PathBuf};
 
 mod common;

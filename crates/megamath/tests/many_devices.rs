@@ -4,8 +4,8 @@
 //! adapter matches"; an unnamed one silently picked a different adapter).
 
 mod common;
-use bigmont_core::gpu::Gpu;
-use bigmont_core::kernel::{KernelConfig, Variant};
+use megamath::gpu::Gpu;
+use megamath::kernel::{KernelConfig, Variant};
 
 #[test]
 fn opening_many_devices_keeps_the_same_adapter() {

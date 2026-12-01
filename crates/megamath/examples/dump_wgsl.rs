@@ -1,7 +1,7 @@
 //! Print the generated WGSL for one configuration (used to feed the browser test pages in `web/`).
 //!
-//!   cargo run --release -p bigmont-core --example dump_wgsl -- TPI WG rolled|unrolled > kernel.wgsl
-//!   cargo run --release -p bigmont-core --example dump_wgsl -- TPI WG unrolled fermat-browser > fermat.wgsl
+//!   cargo run --release -p megamath --example dump_wgsl -- TPI WG rolled|unrolled > kernel.wgsl
+//!   cargo run --release -p megamath --example dump_wgsl -- TPI WG unrolled fermat-browser > fermat.wgsl
 //!
 //! The optional fourth word picks the kernel and target: `fermat-browser` (Fermat ladder, `Target::Browser`,
 //! with its `enable subgroups;` and `diagnostic(off, ...)` prelude already included), `fermat-native`,
@@ -13,8 +13,8 @@
 //!                 a browser form of it prints the refusal to stderr and exits 1.
 //!   --squaring fused|symmetric|symmetric-pairs  squaring structure (default fused); symmetric needs
 //!                 `unrolled`, symmetric-pairs (packed operands) also the 13-bit scheme.
-use bigmont_core::kernel::{KernelConfig, Target, Variant, parse_squaring};
-use bigmont_core::scheme::LimbScheme;
+use megamath::kernel::{KernelConfig, Target, Variant, parse_squaring};
+use megamath::scheme::LimbScheme;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
