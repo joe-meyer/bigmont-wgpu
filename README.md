@@ -34,7 +34,7 @@ Raw speed matters, but it comes second: where portability and speed conflict, po
 
 ## What it does
 
-- The engine (`bigmont-core`, `Runner::fermat_async`) takes plain big integers and returns Fermat verdicts. The `bigmont`
+- The engine (`megamath`, `Runner::fermat_async`) takes plain big integers and returns Fermat verdicts. The `bigmont`
   command-line driver is one ready-made front end on top of it.
 - The driver also implements the in-driver early-exit interface (`--bins`, `--ee SIZES`, `--chunk`, `--growth`, `--marker`,
   `--lock`) used by the existing CUDA pipeline's feeders: candidates are grouped into ks, tested in waves, and a k stops at its
@@ -105,7 +105,7 @@ since neither computation can then be trusted. On the CPU the check adds two mul
 40 squarings plus the `2^(sum V)` ladder per candidate, and runs the last `(bits - 1) % 40` iterations twice; its cost
 was not measured.
 
-How the detector is tested: the runner tests (`crates/bigmont-core/tests/gec.rs`) build the runner from mutated
+How the detector is tested: the runner tests (`crates/megamath/tests/gec.rs`) build the runner from mutated
 kernel sources that simulate a faulty device, and the real runner, kernels and host comparison run on top of them. The
 simulated faults are a flipped register mid-block and in the tail, a flipped bit arriving from a load at a dispatch
 start, a faulty multiply unit, corrupted memory cells (the modulus, `-n^-1` and the exponent), and a modulus that is
@@ -145,7 +145,7 @@ per figure, so this README does not quote them.
 ## In a browser
 
 `web/fermat.html` runs the generated 13-bit Fermat kernels from JavaScript and checks every verdict against a BigInt
-oracle. `web/rust.html` does the same through the Rust engine itself: `bigmont-core` compiles to wasm32 (async API,
+oracle. `web/rust.html` does the same through the Rust engine itself: `megamath` compiles to wasm32 (async API,
 13-bit scheme only, no autotuner yet) and `bigmont-wasm` exposes it to the page. The engine currently depends on wgpu at a trunk commit, because the
 browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx-rs/wgpu#10265 (not in the 30.0.2 release). See [`web/README.md`](web/README.md).
 
@@ -154,7 +154,7 @@ browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx
 | Path | What |
 |---|---|
 | `crates/bigmont-oracle` | CPU reference arithmetic for both limb schemes (used by tests and the self-test) |
-| `crates/bigmont-core` | the wgpu engine: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling |
+| `crates/megamath` | the library (today: the wgpu engine): kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling |
 | `crates/bigmont-cpu` | pure-Rust 64-bit-limb Montgomery Fermat test (the CPU backend) |
 | `crates/bigmont-cli` | the `bigmont` driver: file formats, autotuner and cache, the engine that buckets and cross-checks |
 | `web/` | browser test pages and generated kernels |

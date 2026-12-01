@@ -20,7 +20,7 @@ matter for such a PR (a pure refactor, a doc comment), tick "n/a" for every vend
 that passes, but CI flags it so a maintainer looks closer. Docs-only and CI-only PRs
 just tick "n/a".
 
-Browser: if the change can reach a browser (bigmont-core, the 13-bit kernel
+Browser: if the change can reach a browser (megamath, the 13-bit kernel
 generators, bigmont-wasm, web/, the wgpu pin), run the pages in web/ in a WebGPU
 browser (see AGENTS.md) and tick "tested" with the browser, version and OS. Tick
 "not tested" if you could not, and "n/a" only if the change cannot reach a browser

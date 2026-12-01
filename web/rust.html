@@ -11,7 +11,7 @@
 </head>
 <body>
 <h3>bigmont Rust engine on WebGPU</h3>
-<p>Runs the Rust Fermat runner (<code>bigmont-core</code>, compiled to wasm by <code>bigmont-wasm</code>) on this browser's
+<p>Runs the Rust Fermat runner (<code>megamath</code>, compiled to wasm by <code>bigmont-wasm</code>) on this browser's
 WebGPU and checks every verdict against a BigInt <code>2^(n-1) mod n == 1</code> oracle. Needs
 <code>web/pkg/</code>, built as described in <a href="README.md">README.md</a>. Query: <code>?bits=255,1019,2029</code>,
 <code>&amp;tpi=8</code>, <code>&amp;wg=64</code>, <code>&amp;count=24</code> (candidates per size),

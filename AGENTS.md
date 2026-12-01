@@ -16,10 +16,10 @@ It is a Cargo workspace (edition 2024):
 | Path | What |
 |---|---|
 | `crates/bigmont-oracle` | CPU reference arithmetic for both limb schemes (tests, self-test) |
-| `crates/bigmont-core` | the wgpu engine: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling |
+| `crates/megamath` | the library (today: the wgpu engine): kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling |
 | `crates/bigmont-cpu` | pure-Rust 64-bit-limb Montgomery Fermat test (CPU backend) |
 | `crates/bigmont-cli` | the `bigmont` binary: file formats, autotuner and cache, engine |
-| `crates/bigmont-wasm` | browser (wasm32) entry points over `bigmont-core`; empty on native targets |
+| `crates/bigmont-wasm` | browser (wasm32) entry points over `megamath`; empty on native targets |
 | `web/` | browser test pages and generated kernels |
 | `docs/` | design document and measurements (`docs/results/`) |
 
@@ -41,7 +41,7 @@ GPU tests are **strict**: a missing adapter or capability fails the test.
 GPU); `BIGMONT_SKIP_LOG=FILE` also appends each skip to FILE (delete it before a run you
 want to count), which CI summarises. A new GPU-dependent test skips through the helper in
 its crate's `tests/common/mod.rs`, never with an inline `eprintln!("SKIP ...")`, so the
-skip is counted; the log writer itself lives once, in `crates/bigmont-core/tests/common/skip_log.rs`. `BIGMONT_ADAPTER=SUBSTR` and `BIGMONT_BACKEND=Vulkan|Dx12|...` pick the
+skip is counted; the log writer itself lives once, in `crates/megamath/tests/common/skip_log.rs`. `BIGMONT_ADAPTER=SUBSTR` and `BIGMONT_BACKEND=Vulkan|Dx12|...` pick the
 device. Always run the suite with `--test-threads=1`. CI runs it with
 `cargo nextest run --workspace --all-features --no-fail-fast` (plus `cargo test --doc`),
 configured serial in `.config/nextest.toml`: each test gets its own process and a
@@ -77,7 +77,7 @@ keeps working and stays the documented local command.
   rasterisers, browsers) were *not* tested. This lets other contributors pick up
   the gaps. Fill in the "Tested on" section of the PR template; "untested" is an
   acceptable answer, a silent omission is not. Never claim coverage you didn't run.
-- **Test in a browser whenever the change can reach one.** A change to `bigmont-core`,
+- **Test in a browser whenever the change can reach one.** A change to `megamath`,
   the 13-bit kernel generators (`unrolled.rs`), `bigmont-wasm`, anything in `web/`, or the
   pinned wgpu can behave differently under WebGPU, and CI's `wasm-check` only compiles for
   wasm32, it never runs anything. Before opening the PR, build and serve as described in
@@ -88,7 +88,7 @@ keeps working and stays the documented local command.
   and say what you ran. If you cannot run one, mark it "not tested", never leave it
   implied. Mark it "n/a" only when the change truly cannot reach a browser (for example
   the native-only 32-bit scheme, or the CLI alone).
-- **`bigmont-core` must keep compiling for wasm32 (CI `wasm-check`).** Its real work is in
+- **`megamath` must keep compiling for wasm32 (CI `wasm-check`).** Its real work is in
   `async fn`s (`Gpu::open_async`, `Runner::fermat_async`, `run_async`, ...), and the crate is
   async-only: don't add a blocking twin of an async function. Native callers (the CLI, tests,
   examples) run them with `pollster::block_on(...)`. The few blocking items that remain are native
