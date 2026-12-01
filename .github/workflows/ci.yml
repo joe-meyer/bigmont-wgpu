@@ -59,7 +59,7 @@ jobs:
           tool: nextest
       - run: cargo build --workspace --all-features --locked
       - name: Adapter report
-        run: cargo run --locked -q -p bigmont-core --example adapter_report
+        run: cargo run --locked -q -p megamath --example adapter_report
       # nextest runs each test in its own process, with the per-test timeout and
       # serial scheduling set in .config/nextest.toml. It does not run doctests.
       - run: cargo nextest run --workspace --all-features --locked --no-fail-fast
@@ -161,7 +161,7 @@ jobs:
           (Get-Item C:\Windows\System32\vulkan-1.dll).VersionInfo | Format-List FileVersion
       - run: cargo build --workspace --all-features --locked
       - name: Adapter report
-        run: cargo run --locked -q -p bigmont-core --example adapter_report
+        run: cargo run --locked -q -p megamath --example adapter_report
       - run: cargo nextest run --workspace --all-features --locked --no-fail-fast
       - run: cargo test --workspace --all-features --locked --doc
       - name: Summarise skipped tests
@@ -190,7 +190,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p bigmont-oracle -p bigmont-cpu -p bigmont-core -p bigmont-wasm --target wasm32-unknown-unknown --locked
+      - run: cargo check -p bigmont-oracle -p bigmont-cpu -p megamath -p bigmont-wasm --target wasm32-unknown-unknown --locked
 
   docs:
     runs-on: ubuntu-latest
