@@ -136,3 +136,56 @@ fn autotune_reports_timings_and_serves_the_second_call_from_a_memory_cache() {
         "a cache hit times nothing"
     );
 }
+
+/// Compiling is the expensive step on a software rasteriser, so tuning compiles each candidate's
+/// squaring kernel once for its timing runs and its self-test together, the self-test's Fermat
+/// kernel once, and the runner that then runs the winner compiles nothing.
+#[test]
+fn autotune_compiles_each_kernel_once_and_the_winners_runner_reuses_it() {
+    use megamath::executor::gpu::Mode;
+    use megamath::executor::gpu::runner::Runner;
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            common::skip(format!("no adapter: {e}"));
+            return;
+        }
+    };
+    let bits = tune::class_bits(tune::limb_class(1019));
+    let cands = tune::candidates(&gpu, bits, Auto);
+    if cands.is_empty() {
+        common::skip("no subgroup candidates on this adapter".to_string());
+        return;
+    }
+    let best = pollster::block_on(tune::autotune(&gpu, 1019, None, false, Auto, &Silent))
+        .expect("autotune");
+    let counts = gpu.compile_counts();
+    assert!(
+        counts.iter().all(|&(_, _, n)| n == 1),
+        "a kernel was compiled twice: {counts:?}"
+    );
+    let squaring: Vec<_> = counts
+        .iter()
+        .filter(|(_, mode, _)| *mode == Mode::Squaring)
+        .collect();
+    assert_eq!(
+        squaring.len(),
+        cands.len(),
+        "one squaring compile per candidate"
+    );
+    assert!(squaring.iter().all(|(cfg, _, _)| cands.contains(cfg)));
+    assert!(
+        counts
+            .iter()
+            .any(|&(cfg, mode, _)| cfg == best.cfg && mode == Mode::Fermat),
+        "the self-test compiled the winner's Fermat kernel"
+    );
+    // The engine builds its runner for the winner next: nothing is compiled again.
+    let runner = pollster::block_on(Runner::new_async(&gpu, best.cfg, bits, 16)).expect("runner");
+    drop(runner);
+    assert_eq!(
+        gpu.compile_counts(),
+        counts,
+        "the winner's runner compiled nothing"
+    );
+}

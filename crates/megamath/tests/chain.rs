@@ -1,6 +1,6 @@
 mod common;
 use megamath::arith::montgomery::{LIMB_MASK, LIMBS, unpack_limbs};
-use megamath::executor::gpu::{Batch, Gpu, SquaringKernel, run_async};
+use megamath::executor::gpu::{Batch, Gpu, Kernel, Mode, run_async};
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
 use megamath_support::*;
 use num_bigint::BigUint;
@@ -179,12 +179,13 @@ fn a_compiled_kernel_runs_many_times_like_run_async() {
         let Some(gpu) = common::open_gpu(cfg) else {
             continue;
         };
-        let kernel = pollster::block_on(SquaringKernel::new_async(&gpu, cfg)).expect("compile");
+        let kernel =
+            pollster::block_on(Kernel::compile_async(&gpu, cfg, Mode::Squaring)).expect("compile");
         assert_eq!(kernel.config(), cfg);
         let values = Batch::random_values(70, 2029, 11);
         let batch = Batch::from_values(&values);
         for squarings in [1u32, 3, 8, 3] {
-            let run = pollster::block_on(kernel.run_async(&gpu, &batch, squarings, 2))
+            let run = pollster::block_on(kernel.run_squarings_async(&gpu, &batch, squarings, 2))
                 .expect("compiled run");
             let once =
                 pollster::block_on(run_async(&gpu, cfg, &batch, squarings, 2)).expect("run_async");
@@ -201,7 +202,7 @@ fn a_compiled_kernel_runs_many_times_like_run_async() {
         }
         // A batch for another limb count is an error, not a panic.
         let other = Batch::from_values_n(&Batch::random_values(4, 1000, 13), 80);
-        assert!(pollster::block_on(kernel.run_async(&gpu, &other, 1, 1)).is_err());
+        assert!(pollster::block_on(kernel.run_squarings_async(&gpu, &other, 1, 1)).is_err());
     }
 }
 
@@ -212,7 +213,8 @@ fn a_compiled_kernel_refuses_another_device() {
     let Some(gpu) = common::open_gpu(cfg) else {
         return;
     };
-    let kernel = pollster::block_on(SquaringKernel::new_async(&gpu, cfg)).expect("compile");
+    let kernel =
+        pollster::block_on(Kernel::compile_async(&gpu, cfg, Mode::Squaring)).expect("compile");
     let other = match Gpu::new() {
         Ok(g) => g,
         Err(e) => {
@@ -221,10 +223,60 @@ fn a_compiled_kernel_refuses_another_device() {
         }
     };
     let batch = Batch::from_values(&Batch::random_values(8, 2029, 12));
-    let err = pollster::block_on(kernel.run_async(&other, &batch, 1, 1))
+    let err = pollster::block_on(kernel.run_squarings_async(&other, &batch, 1, 1))
         .err()
         .expect("a run on another device must fail");
     assert!(err.contains("another device"), "{err}");
     // Still usable on its own device.
-    assert!(pollster::block_on(kernel.run_async(&gpu, &batch, 1, 1)).is_ok());
+    assert!(pollster::block_on(kernel.run_squarings_async(&gpu, &batch, 1, 1)).is_ok());
+}
+
+/// `Gpu::kernel_async` compiles a `(configuration, mode)` once and hands out clones of that
+/// compilation, so the tuner, the self-test and the runner share it; the compile counts say so.
+#[test]
+fn a_shared_kernel_is_compiled_once() {
+    let cfg = KernelConfig::new(8, 64, Variant::Unrolled);
+    let Some(gpu) = common::open_gpu(cfg) else {
+        return;
+    };
+    assert!(gpu.compile_counts().is_empty());
+    let first = pollster::block_on(gpu.kernel_async(cfg, Mode::Squaring)).expect("compile");
+    let second = pollster::block_on(gpu.kernel_async(cfg, Mode::Squaring)).expect("shared");
+    assert_eq!(first.mode(), Mode::Squaring);
+    assert_eq!(second.config(), cfg);
+    assert_eq!(gpu.compile_counts(), vec![(cfg, Mode::Squaring, 1)]);
+    // Another mode is another kernel; a kernel built directly is compiled again and counted.
+    pollster::block_on(gpu.kernel_async(cfg, Mode::Multiply)).expect("multiply");
+    pollster::block_on(Kernel::compile_async(&gpu, cfg, Mode::Squaring)).expect("direct");
+    assert_eq!(
+        gpu.compile_counts(),
+        vec![(cfg, Mode::Squaring, 2), (cfg, Mode::Multiply, 1)]
+    );
+    // Both clones run the same compilation.
+    let batch = Batch::from_values(&Batch::random_values(8, 2029, 14));
+    let a = pollster::block_on(first.run_squarings_async(&gpu, &batch, 2, 1)).expect("first");
+    let b = pollster::block_on(second.run_squarings_async(&gpu, &batch, 2, 1)).expect("second");
+    assert_eq!(a.x, b.x);
+    assert_eq!(gpu.compile_counts().len(), 2, "running compiles nothing");
+    // Releasing the cache's copies does not break kernels already handed out, and the next request
+    // compiles again.
+    gpu.retain_kernels(|_| false);
+    assert!(pollster::block_on(first.run_squarings_async(&gpu, &batch, 1, 1)).is_ok());
+    pollster::block_on(gpu.kernel_async(cfg, Mode::Squaring)).expect("recompile");
+    assert_eq!(gpu.compile_counts()[0], (cfg, Mode::Squaring, 3));
+}
+
+/// A kernel only runs in the mode it was compiled for.
+#[test]
+fn a_kernel_refuses_another_mode() {
+    let cfg = KernelConfig::new(8, 64, Variant::Unrolled);
+    let Some(gpu) = common::open_gpu(cfg) else {
+        return;
+    };
+    let kernel = pollster::block_on(gpu.kernel_async(cfg, Mode::Multiply)).expect("compile");
+    let batch = Batch::from_values(&Batch::random_values(8, 2029, 15));
+    let err = pollster::block_on(kernel.run_squarings_async(&gpu, &batch, 1, 1))
+        .err()
+        .expect("a multiply kernel cannot square");
+    assert!(err.contains("multiply kernel, not a squaring"), "{err}");
 }

@@ -9,7 +9,7 @@
 
 mod common;
 use megamath::executor::gpu::runner::Runner;
-use megamath::executor::gpu::{Batch, Gpu, SquaringKernel, run_async};
+use megamath::executor::gpu::{Batch, Gpu, Kernel, Mode, run_async};
 use megamath::kernel::{KernelConfig, Variant};
 use megamath::primality::Verdict;
 use megamath_support::{XorShift64, fermat_base2, random_odd_modulus};
@@ -64,8 +64,11 @@ fn a_destroyed_device_gives_device_lost_errors_not_panics() {
     // Healthy first: every entry point works and the device reports no problem. The compiled
     // kernel is built now and run again after the loss.
     pollster::block_on(run_async(&gpu, cfg, &batch, 3, 1)).expect("healthy run");
-    let kernel = pollster::block_on(SquaringKernel::new_async(&gpu, cfg)).expect("healthy compile");
-    pollster::block_on(kernel.run_async(&gpu, &batch, 3, 1)).expect("healthy compiled run");
+    let kernel = pollster::block_on(Kernel::compile_async(&gpu, cfg, Mode::Squaring))
+        .expect("healthy compile");
+    pollster::block_on(kernel.run_squarings_async(&gpu, &batch, 3, 1))
+        .expect("healthy compiled run");
+    pollster::block_on(gpu.kernel_async(cfg, Mode::Squaring)).expect("healthy shared compile");
     let mut runner =
         pollster::block_on(Runner::new_async(&gpu, cfg, BITS, 16)).expect("healthy runner");
     assert_eq!(
@@ -88,16 +91,22 @@ fn a_destroyed_device_gives_device_lost_errors_not_panics() {
     .expect("run on a destroyed device must fail");
     assert!(e.contains("device lost"), "{e}");
     let e = no_panic("a kernel compiled before the loss, run after it", || {
-        pollster::block_on(kernel.run_async(&gpu, &batch, 3, 1))
+        pollster::block_on(kernel.run_squarings_async(&gpu, &batch, 3, 1))
     })
     .err()
     .expect("a compiled kernel on a destroyed device must fail");
     assert!(e.contains("device lost"), "{e}");
-    let e = no_panic("SquaringKernel::new on a destroyed device", || {
-        pollster::block_on(SquaringKernel::new_async(&gpu, cfg))
+    let e = no_panic("Kernel::compile on a destroyed device", || {
+        pollster::block_on(Kernel::compile_async(&gpu, cfg, Mode::Squaring))
     })
     .err()
     .expect("compiling on a destroyed device must fail");
+    assert!(e.contains("device lost"), "{e}");
+    let e = no_panic("Gpu::kernel_async on a destroyed device", || {
+        pollster::block_on(gpu.kernel_async(cfg, Mode::Squaring))
+    })
+    .err()
+    .expect("a shared kernel on a destroyed device must fail, even a cached one");
     assert!(e.contains("device lost"), "{e}");
     let e = no_panic("Runner::fermat on a destroyed device", || {
         pollster::block_on(runner.fermat_async(&gpu, &ns))

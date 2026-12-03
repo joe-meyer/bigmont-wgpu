@@ -6,7 +6,7 @@
 //! is used.
 
 use crate::executor::gpu::runner::Runner;
-use crate::executor::gpu::{Batch, Gpu, run_async};
+use crate::executor::gpu::{Batch, Gpu, Mode};
 use crate::kernel::KernelConfig;
 use crate::reference::{XorShift64, fermat_base2, random_odd_modulus};
 use num_bigint::BigUint;
@@ -150,7 +150,10 @@ async fn run_checks(gpu: &Gpu, cfg: KernelConfig, answers: &KnownAnswers) -> Res
     values.push((all_ones.clone(), &all_ones - 1u32));
     let squarings = 3;
     let batch = Batch::from_values_cfg(&values, &cfg);
-    let result = run_async(gpu, cfg, &batch, squarings, 1).await?;
+    let kernel = gpu.kernel_async(cfg, Mode::Squaring).await?;
+    let result = kernel
+        .run_squarings_async(gpu, &batch, squarings, 1)
+        .await?;
     for (i, (n, x0)) in values.iter().enumerate() {
         let got_limbs = &result.x[i * limbs..(i + 1) * limbs];
         if !scheme.normalised(got_limbs) {

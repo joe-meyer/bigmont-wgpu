@@ -7,7 +7,7 @@
 
 use crate::arith::montgomery::{LIMB_BITS, limbs_for_bits};
 use crate::executor::gpu::runner::DEFAULT_CAPACITY;
-use crate::executor::gpu::{Batch, Gpu, SquaringKernel};
+use crate::executor::gpu::{Batch, Gpu, Mode};
 use crate::kernel::{KernelConfig, Packing, Squaring, Variant};
 use crate::observe::{Event, Observer};
 use crate::scheme::LimbScheme;
@@ -165,11 +165,13 @@ fn no_candidates_reason(gpu: &Gpu, bits: u32, choice: SchemeChoice) -> String {
 
 /// Verified squarings per second for `cfg` (one squaring = one Montgomery squaring of one number).
 /// Work grows from a small dispatch, so no single submission runs long enough to trip a driver
-/// watchdog. The kernel is compiled once and every timed dispatch reuses it (compiling used to be
-/// repeated for each of the ten or so dispatches, which dominated tuning on a software rasteriser).
+/// watchdog. The kernel is the device's shared squaring kernel for `cfg` ([`Gpu::kernel_async`]):
+/// compiled once, every timed dispatch reuses it, and so does the self-test that follows (compiling
+/// used to be repeated for each of the ten or so dispatches, which dominated tuning on a software
+/// rasteriser).
 pub async fn measure(gpu: &Gpu, cfg: KernelConfig) -> Result<f64, String> {
     // Validates `cfg` and checks the device's health before compiling.
-    let kernel = SquaringKernel::new_async(gpu, cfg).await?;
+    let kernel = gpu.kernel_async(cfg, Mode::Squaring).await?;
     let limbs = cfg.limbs as usize;
     let on_cpu = gpu.info.device_type == wgpu::DeviceType::Cpu;
     let per_group = cfg.instances_per_workgroup();
@@ -184,7 +186,10 @@ pub async fn measure(gpu: &Gpu, cfg: KernelConfig) -> Result<f64, String> {
 
     let mut squarings = 8u32;
     loop {
-        let t = kernel.run_async(gpu, &batch, squarings, 1).await?.best_secs;
+        let t = kernel
+            .run_squarings_async(gpu, &batch, squarings, 1)
+            .await?
+            .best_secs;
         if t >= MEASURE_TARGET_SECS || u64::from(count) * u64::from(squarings) >= max_work {
             break;
         }
@@ -193,7 +198,9 @@ pub async fn measure(gpu: &Gpu, cfg: KernelConfig) -> Result<f64, String> {
     let mut best = f64::MAX;
     let mut last = None;
     for _ in 0..2 {
-        let r = kernel.run_async(gpu, &batch, squarings, 1).await?;
+        let r = kernel
+            .run_squarings_async(gpu, &batch, squarings, 1)
+            .await?;
         best = best.min(r.best_secs);
         last = Some(r);
     }
@@ -480,6 +487,7 @@ pub async fn autotune(
     gpu.check_health()?;
     let bits = class_bits(limb_class(bits));
     let cands = candidates(gpu, bits, choice);
+    let tried = cands.clone();
     if cands.is_empty() {
         let why = no_candidates_reason(gpu, bits, choice);
         return Err(format!(
@@ -540,6 +548,9 @@ pub async fn autotune(
             reasons.join("; ")
         )
     })?;
+    // The candidates that lost are never run again: release their shared kernels (the winner's stay,
+    // and so does everything the cache holds for other callers).
+    gpu.retain_kernels(|k| k.config() == best.cfg || !tried.contains(&k.config()));
     if let Some(cache) = cache {
         store(gpu, bits, choice, &best.cfg, best.squarings_per_sec, cache);
     }

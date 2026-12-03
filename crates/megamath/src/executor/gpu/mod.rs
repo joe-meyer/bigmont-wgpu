@@ -1,6 +1,10 @@
 //! wgpu device setup, input batches, and the kernel runner.
 
+mod kernel;
 pub mod runner;
+
+use kernel::KernelCache;
+pub use kernel::{Kernel, Mode};
 
 use crate::arith::montgomery::LIMBS;
 use crate::kernel::KernelConfig;
@@ -228,6 +232,8 @@ pub struct Gpu {
     /// Defaults to [`poll_timeout_from_env`]. Tests set tiny values to force a timeout.
     pub poll_timeout: Duration,
     health: Arc<Health>,
+    /// The kernels compiled on this device (see [`Gpu::kernel_async`]).
+    kernels: KernelCache,
 }
 
 impl Drop for Gpu {
@@ -467,6 +473,7 @@ impl Gpu {
             queue,
             poll_timeout: poll_timeout_from_env(),
             health,
+            kernels: KernelCache::default(),
         }
     }
 
@@ -857,7 +864,8 @@ pub(crate) async fn guarded<T>(
 /// limb count is checked.
 ///
 /// This compiles the kernel on every call. To run one configuration many times (timing, tuning),
-/// compile it once with [`SquaringKernel::new_async`] and call [`SquaringKernel::run_async`].
+/// get it once from [`Gpu::kernel_async`] with [`Mode::Squaring`] and call
+/// [`Kernel::run_squarings_async`].
 ///
 /// Errors come in this order: the configuration, the adapter's capabilities, the batch, then the
 /// device (compiling, then buffers and the dispatch).
@@ -871,99 +879,10 @@ pub async fn run_async(
     cfg.validate()?;
     cfg.check_caps(gpu.caps())?;
     check_batch(&cfg, batch)?;
-    SquaringKernel::new_async(gpu, cfg)
+    Kernel::compile_async(gpu, cfg, Mode::Squaring)
         .await?
-        .run_async(gpu, batch, squarings, repeats)
+        .run_squarings_async(gpu, batch, squarings, repeats)
         .await
-}
-
-/// A squaring-mode kernel for one configuration, compiled once on one device, to run any number of
-/// times (each run as [`run_async`], without compiling again). Compiling dominates a short run on
-/// some devices (a software rasteriser compiles the generated WGSL with LLVM), so the tuner times
-/// every candidate through one of these.
-///
-/// It belongs to the [`Gpu`] it was built on: a run on another `Gpu` (for example one reopened after
-/// a device loss) is an `Err`, not undefined behaviour.
-pub struct SquaringKernel {
-    cfg: KernelConfig,
-    device: wgpu::Device,
-    pipeline: wgpu::ComputePipeline,
-}
-
-impl SquaringKernel {
-    /// Compiles the squaring kernel of `cfg` for `gpu` (the source of [`KernelConfig::try_wgsl_for`]
-    /// for the host target). Fails like [`run_async`] when `cfg` is invalid or the device cannot run it.
-    pub async fn new_async(gpu: &Gpu, cfg: KernelConfig) -> Result<SquaringKernel, String> {
-        cfg.validate()?;
-        cfg.check_caps(gpu.caps())?;
-        if cfg.needs_subgroups() {
-            gpu.check_subgroups(cfg.tpi)?;
-        }
-        gpu.check_health()?;
-        let device = &gpu.device;
-        let compiled = async {
-            let source = cfg.try_wgsl_for(crate::kernel::Target::host())?;
-            let module = guarded(device, &format!("shader module for {cfg:?}"), || {
-                device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("mont"),
-                    source: wgpu::ShaderSource::Wgsl(source.into()),
-                })
-            })
-            .await?;
-            guarded(device, &format!("compute pipeline for {cfg:?}"), || {
-                device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                    label: Some("mont"),
-                    layout: None,
-                    module: &module,
-                    entry_point: Some("main"),
-                    compilation_options: Default::default(),
-                    cache: None,
-                })
-            })
-            .await
-        };
-        let pipeline = compiled.await.map_err(|e| gpu.explain(e))?;
-        Ok(SquaringKernel {
-            cfg,
-            device: device.clone(),
-            pipeline,
-        })
-    }
-
-    /// The configuration this kernel was compiled for.
-    pub fn config(&self) -> KernelConfig {
-        self.cfg
-    }
-
-    /// [`run_async`] with this kernel: uploads `batch`, runs `repeats` dispatches of `squarings`
-    /// squarings and reads the result back. `gpu` must be the one the kernel was compiled on.
-    pub async fn run_async(
-        &self,
-        gpu: &Gpu,
-        batch: &Batch,
-        squarings: u32,
-        repeats: u32,
-    ) -> Result<Run, String> {
-        if gpu.device != self.device {
-            return Err(
-                "this squaring kernel was compiled on another device (reopened?); compile it again"
-                    .into(),
-            );
-        }
-        let groups = check_batch(&self.cfg, batch)?;
-        gpu.check_health()?;
-        run_on_device(
-            gpu,
-            &self.pipeline,
-            self.cfg,
-            batch,
-            squarings,
-            repeats,
-            groups,
-        )
-        .await
-        .map_err(|e| gpu.explain(e))
-    }
 }
 
 /// Checks `batch` against `cfg` (count, limb count, lengths, dispatch size) and returns the number of
@@ -1000,7 +919,7 @@ fn check_batch(cfg: &KernelConfig, batch: &Batch) -> Result<u32, String> {
     Ok(groups)
 }
 
-/// The device part of [`SquaringKernel::run_async`] (inputs already validated); any `Err` is passed
+/// The device part of [`Kernel::run_squarings_async`] (inputs already validated); any `Err` is passed
 /// through [`Gpu::explain`] by the caller.
 async fn run_on_device(
     gpu: &Gpu,
@@ -1112,6 +1031,19 @@ pub async fn run_mul_async(
 ) -> Result<Vec<u32>, String> {
     cfg.validate()?;
     cfg.check_caps(gpu.caps())?;
+    check_mul_values(&cfg, values)?;
+    Kernel::compile_async(gpu, cfg, Mode::Multiply)
+        .await?
+        .run_multiplies_async(gpu, values, times)
+        .await
+}
+
+/// Checks the operands of a multiply run against `cfg` and returns the instance count and the
+/// number of workgroups a dispatch needs.
+fn check_mul_values(
+    cfg: &KernelConfig,
+    values: &[(BigUint, BigUint, BigUint)],
+) -> Result<(u32, u32), String> {
     if values.is_empty() {
         return Err("no values to multiply".into());
     }
@@ -1136,19 +1068,14 @@ pub async fn run_mul_async(
             "{groups} workgroups exceeds the 65535 per dispatch limit"
         ));
     }
-    if cfg.needs_subgroups() {
-        gpu.check_subgroups(cfg.tpi)?;
-    }
-    gpu.check_health()?;
-    mul_on_device(gpu, cfg, values, times, count, groups)
-        .await
-        .map_err(|e| gpu.explain(e))
+    Ok((count, groups))
 }
 
-/// The device part of [`run_mul_async`] (inputs already validated); any `Err` is passed through
+/// The device part of [`Kernel::run_multiplies_async`] (inputs already validated); any `Err` is passed through
 /// [`Gpu::explain`] by the caller.
 async fn mul_on_device(
     gpu: &Gpu,
+    pipeline: &wgpu::ComputePipeline,
     cfg: KernelConfig,
     values: &[(BigUint, BigUint, BigUint)],
     times: u32,
@@ -1208,29 +1135,6 @@ async fn mul_on_device(
         })
         .await?;
 
-    let source = cfg.try_mul_wgsl_for(crate::kernel::Target::host())?;
-    let module = guarded(
-        device,
-        &format!("multiply shader module for {cfg:?}"),
-        || {
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("mont_mul"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            })
-        },
-    )
-    .await?;
-    let pipeline = guarded(device, &format!("multiply pipeline for {cfg:?}"), || {
-        device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("mont_mul"),
-            layout: None,
-            module: &module,
-            entry_point: Some("main"),
-            compilation_options: Default::default(),
-            cache: None,
-        })
-    })
-    .await?;
     let bind_group = guarded(device, "bind group creation", || {
         let entries: Vec<wgpu::BindGroupEntry> = [&params, &n_buf, &ninv_buf, &x_buf, &b_buf]
             .into_iter()
@@ -1250,7 +1154,7 @@ async fn mul_on_device(
     let mut enc = device.create_command_encoder(&Default::default());
     {
         let mut pass = enc.begin_compute_pass(&Default::default());
-        pass.set_pipeline(&pipeline);
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
         pass.dispatch_workgroups(groups, 1, 1);
     }

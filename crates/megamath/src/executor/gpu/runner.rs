@@ -23,9 +23,9 @@
 //! builds the runner from a mutated kernel ([`Runner::new_with_source_async`]) simulate a transient fault
 //! in exactly one of these computations.
 
+use super::{Gpu, Kernel, Mode, guarded};
 use crate::arith::montgomery::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
-use crate::executor::gpu::{Gpu, guarded};
-use crate::kernel::{KernelConfig, Target, Variant};
+use crate::kernel::{KernelConfig, Variant};
 use crate::primality::Verdict;
 use crate::scheme::LimbScheme;
 use num_bigint::BigUint;
@@ -67,7 +67,8 @@ const ROLE_CHECK: u32 = 2;
 
 /// The extra device state for checked runs ([`Runner::enable_gec_async`]).
 struct Gec {
-    mul_pipeline: wgpu::ComputePipeline,
+    /// The multiply kernel ([`Mode::Multiply`]).
+    mul_kernel: Kernel,
     /// `[count, 1, 0, 0]` for the multiply kernel.
     mul_params: wgpu::Buffer,
     /// `A`, the product of the block starts.
@@ -100,7 +101,8 @@ pub struct Runner {
     bits: u32,
     cap: u32,
     words: u32,
-    pipeline: wgpu::ComputePipeline,
+    /// The Fermat ladder kernel ([`Mode::Fermat`]), shared through [`Gpu::kernel_async`].
+    kernel: Kernel,
     bind_group: wgpu::BindGroup,
     params: wgpu::Buffer,
     fp: wgpu::Buffer,
@@ -175,21 +177,36 @@ struct Prep {
 }
 
 impl Runner {
-    /// Builds the Fermat shader, pipeline and buffers for `bits`-bit candidates, `bits >= MIN_BITS`
-    /// (2). `capacity` (the most candidates per dispatch) is clamped to the dispatch-size and
-    /// storage-binding limits.
+    /// Builds the buffers and gets the shared Fermat kernel ([`Gpu::kernel_async`] with
+    /// [`Mode::Fermat`]) for `bits`-bit candidates, `bits >= MIN_BITS` (2). `capacity` (the most
+    /// candidates per dispatch) is clamped to the dispatch-size and storage-binding limits.
     pub async fn new_async(
         gpu: &Gpu,
         cfg: KernelConfig,
         bits: u32,
         capacity: u32,
     ) -> Result<Runner, String> {
-        // Checked before the source is generated, so a bad configuration gets the runner's error.
+        // Checked before the kernel is compiled, so a bad configuration gets the runner's error.
         Self::check_new(gpu, cfg, bits, capacity)?;
-        let source = cfg
-            .try_fermat_wgsl_for(Target::host())
-            .map_err(|e| gpu.explain(e))?;
-        Self::new_with_source_async(gpu, cfg, bits, capacity, source).await
+        let kernel = gpu.kernel_async(cfg, Mode::Fermat).await?;
+        Self::build(gpu, kernel, bits, capacity)
+            .await
+            .map_err(|e| gpu.explain(e))
+    }
+
+    /// [`Runner::new_async`] with a [`Mode::Fermat`] kernel the caller already has, compiled on `gpu`
+    /// (from [`Gpu::kernel_async`], or built from a source of their own).
+    pub async fn new_with_kernel_async(
+        gpu: &Gpu,
+        kernel: Kernel,
+        bits: u32,
+        capacity: u32,
+    ) -> Result<Runner, String> {
+        Self::check_new(gpu, kernel.config(), bits, capacity)?;
+        kernel.expect(gpu, Mode::Fermat)?;
+        Self::build(gpu, kernel, bits, capacity)
+            .await
+            .map_err(|e| gpu.explain(e))
     }
 
     /// [`Runner::new_async`] with a caller-supplied Fermat ladder source instead of the generated one.
@@ -197,7 +214,8 @@ impl Runner {
     /// `fermat_wgsl` must follow the binding contract of [`KernelConfig::try_fermat_wgsl_for`]
     /// for `cfg` (bindings 0 to 5, the same instance layout and `fp` meaning; `fp.w` carries the
     /// pass role described in the module docs). This is a seam for experiments and for simulating
-    /// faulty devices in tests; production code uses [`Runner::new_async`].
+    /// faulty devices in tests; production code uses [`Runner::new_async`]. The kernel is compiled
+    /// for this runner alone and is not shared.
     pub async fn new_with_source_async(
         gpu: &Gpu,
         cfg: KernelConfig,
@@ -206,7 +224,8 @@ impl Runner {
         fermat_wgsl: String,
     ) -> Result<Runner, String> {
         Self::check_new(gpu, cfg, bits, capacity)?;
-        Self::build(gpu, cfg, bits, capacity, fermat_wgsl)
+        let kernel = Kernel::compile_with_source_async(gpu, cfg, Mode::Fermat, fermat_wgsl).await?;
+        Self::build(gpu, kernel, bits, capacity)
             .await
             .map_err(|e| gpu.explain(e))
     }
@@ -239,13 +258,8 @@ impl Runner {
         gpu.check_health()
     }
 
-    async fn build(
-        gpu: &Gpu,
-        cfg: KernelConfig,
-        bits: u32,
-        capacity: u32,
-        source: String,
-    ) -> Result<Runner, String> {
+    async fn build(gpu: &Gpu, kernel: Kernel, bits: u32, capacity: u32) -> Result<Runner, String> {
+        let cfg = kernel.config();
         let words = bits.div_ceil(32);
         let limits = gpu.device.limits();
         let max_groups = u64::from(limits.max_compute_workgroups_per_dimension.min(65535));
@@ -301,32 +315,10 @@ impl Runner {
             })
             .await?;
 
-        let module = guarded(device, &format!("Fermat shader module for {cfg:?}"), || {
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("fermat"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            })
-        })
-        .await?;
-        let pipeline = guarded(
-            device,
-            &format!("Fermat compute pipeline for {cfg:?}"),
-            || {
-                device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                    label: Some("fermat"),
-                    layout: None,
-                    module: &module,
-                    entry_point: Some("main"),
-                    compilation_options: Default::default(),
-                    cache: None,
-                })
-            },
-        )
-        .await?;
         let bind_group = guarded(device, "bind group creation", || {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("fermat"),
-                layout: &pipeline.get_bind_group_layout(0),
+                layout: &kernel.pipeline().get_bind_group_layout(0),
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
@@ -361,7 +353,7 @@ impl Runner {
             bits,
             cap,
             words,
-            pipeline,
+            kernel,
             bind_group,
             params,
             fp,
@@ -548,14 +540,14 @@ impl Runner {
                 let [y, z, w] = p.fp_yzw;
                 queue.write_buffer(p.fp, 0, bytemuck::cast_slice(&[done, y, z, w]));
                 let mut pass = enc.begin_compute_pass(&Default::default());
-                pass.set_pipeline(&self.pipeline);
+                pass.set_pipeline(self.kernel.pipeline());
                 pass.set_bind_group(0, p.bg, &[]);
                 pass.dispatch_workgroups(groups, 1, 1);
             }
             if let Some(gec) = gec.filter(|_| done + this == to) {
                 for bg in [&gec.bg_mul_a, &gec.bg_mul_b] {
                     let mut pass = enc.begin_compute_pass(&Default::default());
-                    pass.set_pipeline(&gec.mul_pipeline);
+                    pass.set_pipeline(gec.mul_kernel.pipeline());
                     pass.set_bind_group(0, bg, &[]);
                     pass.dispatch_workgroups(groups, 1, 1);
                 }
@@ -606,18 +598,15 @@ impl Runner {
         Ok(x)
     }
 
-    /// Allocates the state for checked runs ([`Runner::fermat_checked_async`]): the multiply pipeline and
-    /// three more numbers per candidate (`A`, `B`, `y_prev`) plus small buffers. Calling it again
-    /// does nothing. Errors (including a lost device) are an `Err`.
+    /// Allocates the state for checked runs ([`Runner::fermat_checked_async`]): the shared multiply
+    /// kernel ([`Mode::Multiply`]) and three more numbers per candidate (`A`, `B`, `y_prev`) plus
+    /// small buffers. Calling it again does nothing. Errors (including a lost device) are an `Err`.
     pub async fn enable_gec_async(&mut self, gpu: &Gpu) -> Result<(), String> {
         if self.gec.is_some() {
             return Ok(());
         }
-        let source = self
-            .cfg
-            .try_mul_wgsl_for(Target::host())
-            .map_err(|e| gpu.explain(e))?;
-        self.enable_gec_with_source_async(gpu, source).await
+        let kernel = gpu.kernel_async(self.cfg, Mode::Multiply).await?;
+        self.enable_gec_with_kernel_async(gpu, kernel).await
     }
 
     /// [`Runner::enable_gec_async`] with a caller-supplied multiply source instead of the generated one.
@@ -633,16 +622,35 @@ impl Runner {
         if self.gec.is_some() {
             return Ok(());
         }
+        let kernel =
+            Kernel::compile_with_source_async(gpu, self.cfg, Mode::Multiply, mul_wgsl).await?;
+        self.enable_gec_with_kernel_async(gpu, kernel).await
+    }
+
+    /// [`Runner::enable_gec_async`] with a [`Mode::Multiply`] kernel the caller already has,
+    /// compiled on `gpu` for this runner's configuration. Does nothing when the check state exists.
+    pub async fn enable_gec_with_kernel_async(
+        &mut self,
+        gpu: &Gpu,
+        kernel: Kernel,
+    ) -> Result<(), String> {
+        if self.gec.is_some() {
+            return Ok(());
+        }
         gpu.check_health()?;
+        kernel.expect(gpu, Mode::Multiply)?;
+        if kernel.config() != self.cfg {
+            return Err("the multiply kernel was compiled for another configuration".into());
+        }
         let gec = self
-            .build_gec(gpu, mul_wgsl)
+            .build_gec(gpu, kernel)
             .await
             .map_err(|e| gpu.explain(e))?;
         self.gec = Some(gec);
         Ok(())
     }
 
-    async fn build_gec(&self, gpu: &Gpu, source: String) -> Result<Gec, String> {
+    async fn build_gec(&self, gpu: &Gpu, mul_kernel: Kernel) -> Result<Gec, String> {
         let cfg = self.cfg;
         let device = &gpu.device;
         let cap = u64::from(self.cap);
@@ -687,28 +695,6 @@ impl Runner {
                 )
             })
             .await?;
-        let module = guarded(
-            device,
-            &format!("multiply shader module for {cfg:?}"),
-            || {
-                device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("mont_mul"),
-                    source: wgpu::ShaderSource::Wgsl(source.into()),
-                })
-            },
-        )
-        .await?;
-        let mul_pipeline = guarded(device, &format!("multiply pipeline for {cfg:?}"), || {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("mont_mul"),
-                layout: None,
-                module: &module,
-                entry_point: Some("main"),
-                compilation_options: Default::default(),
-                cache: None,
-            })
-        })
-        .await?;
         // Bindings 0.. in order: the bind groups keep their buffers (e.g. `zero_e`) alive.
         let group = |layout: &wgpu::BindGroupLayout, bufs: &[&wgpu::Buffer]| {
             let entries: Vec<wgpu::BindGroupEntry> = bufs
@@ -727,8 +713,8 @@ impl Runner {
         };
         let (bg_mul_a, bg_mul_b, bg_lad_a, bg_lad_y, bg_lad_tail) =
             guarded(device, "Gerbicz bind group creation", || {
-                let mul = mul_pipeline.get_bind_group_layout(0);
-                let lad = self.pipeline.get_bind_group_layout(0);
+                let mul = mul_kernel.pipeline().get_bind_group_layout(0);
+                let lad = self.kernel.pipeline().get_bind_group_layout(0);
                 let (p, n, ninv, fp) = (&self.params, &self.n_buf, &self.ninv_buf, &self.fp);
                 (
                     group(&mul, &[&mul_params, n, ninv, &a_buf, &y_buf]),
@@ -740,7 +726,7 @@ impl Runner {
             })
             .await?;
         Ok(Gec {
-            mul_pipeline,
+            mul_kernel,
             mul_params,
             fp_tail,
             a_buf,
@@ -870,7 +856,7 @@ impl Runner {
             let mut enc = gpu.device.create_command_encoder(&Default::default());
             {
                 let mut pass = enc.begin_compute_pass(&Default::default());
-                pass.set_pipeline(&gec.mul_pipeline);
+                pass.set_pipeline(gec.mul_kernel.pipeline());
                 pass.set_bind_group(0, &gec.bg_mul_a, &[]);
                 pass.dispatch_workgroups(groups, 1, 1);
             }
