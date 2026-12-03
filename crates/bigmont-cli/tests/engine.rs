@@ -374,10 +374,10 @@ fn scheme_batch() -> (Vec<BigUint>, Vec<u8>) {
 }
 
 fn run_with_scheme(
-    scheme: bigmont_cli::tune::SchemeChoice,
+    scheme: megamath::tune::SchemeChoice,
     tag: &str,
 ) -> Option<(std::path::PathBuf, RemoveOnDrop)> {
-    use bigmont_cli::tune::SchemeChoice;
+    use megamath::tune::SchemeChoice;
     if !common::usable_gpu() {
         return None;
     }
@@ -419,8 +419,8 @@ fn run_with_scheme(
     // The extra self-test of retargeted kernels: derive from the cache file which (class, limb count)
     // pairs build a different program from the tuned shape's at the class representative, and require
     // the engine to have self-tested exactly those, once each. 13-bit shapes never differ.
-    use bigmont_cli::tune;
     use megamath::kernel::{KernelConfig, Variant};
+    use megamath::tune;
     let text = std::fs::read_to_string(&cache).unwrap();
     let mut expected = std::collections::BTreeSet::new();
     let bit_lengths: std::collections::BTreeSet<u32> = ns.iter().map(|n| n.bits() as u32).collect();
@@ -472,7 +472,7 @@ fn run_with_scheme(
 #[test]
 fn the_engine_matches_the_oracle_with_the_13_bit_scheme_forced() {
     let Some((cache, _cleanup)) = run_with_scheme(
-        bigmont_cli::tune::SchemeChoice::Only(megamath::scheme::LimbScheme::Limb13),
+        megamath::tune::SchemeChoice::Only(megamath::scheme::LimbScheme::Limb13),
         "scheme13",
     ) else {
         return;
@@ -490,7 +490,7 @@ fn the_engine_matches_the_oracle_with_the_13_bit_scheme_forced() {
 #[test]
 fn the_engine_matches_the_oracle_with_the_32_bit_scheme_forced() {
     let Some((cache, _cleanup)) = run_with_scheme(
-        bigmont_cli::tune::SchemeChoice::Only(megamath::scheme::LimbScheme::Limb32),
+        megamath::tune::SchemeChoice::Only(megamath::scheme::LimbScheme::Limb32),
         "scheme32",
     ) else {
         return;
@@ -505,8 +505,7 @@ fn the_engine_matches_the_oracle_with_the_32_bit_scheme_forced() {
 
 #[test]
 fn the_engine_matches_the_oracle_with_the_scheme_chosen_by_measurement() {
-    let Some((cache, _cleanup)) =
-        run_with_scheme(bigmont_cli::tune::SchemeChoice::Auto, "schemeauto")
+    let Some((cache, _cleanup)) = run_with_scheme(megamath::tune::SchemeChoice::Auto, "schemeauto")
     else {
         return;
     };
@@ -526,9 +525,9 @@ const SHORTER: u32 = 252; // same class (20 13-bit limbs), 8 32-bit limbs where 
 
 #[test]
 fn bit_length_252_shares_a_tuning_class_with_256_but_needs_fewer_32_bit_limbs() {
-    use bigmont_cli::tune;
     use megamath::kernel::{KernelConfig, Variant};
     use megamath::scheme::LimbScheme::{Limb13, Limb32};
+    use megamath::tune;
     assert_eq!(tune::limb_class(SHORTER), 20);
     assert_eq!(tune::limb_class(CLASS_REP), 20);
     assert_eq!(tune::class_bits(20), CLASS_REP);
@@ -562,7 +561,6 @@ fn a_retargeted_32_bit_kernel_that_is_smaller_than_the_self_tested_one_gives_ora
     // What the engine does after tuning, with the shape fixed to the two tpis whose limb count shrinks
     // (so it does not depend on which 32-bit shape wins the timing): self-test at the class
     // representative, then run the retargeted kernel on 252-bit numbers.
-    use bigmont_cli::tune;
     use megamath::gpu::Gpu;
     use megamath::kernel::{KernelConfig, Variant};
     use megamath::runner::Runner;
@@ -587,7 +585,8 @@ fn a_retargeted_32_bit_kernel_that_is_smaller_than_the_self_tested_one_gives_ora
             continue;
         }
         let tuned = KernelConfig::for_bits_scheme(Limb32, CLASS_REP, tpi, 64, Variant::Unrolled);
-        tune::self_test(&gpu, tuned, CLASS_REP).unwrap_or_else(|e| panic!("{e}"));
+        pollster::block_on(megamath::validate::self_test(&gpu, tuned, CLASS_REP))
+            .unwrap_or_else(|e| panic!("{e}"));
         let exact = tuned.retarget(SHORTER);
         assert!(exact.limbs < tuned.limbs, "{tuned:?} -> {exact:?}");
         let mut runner = pollster::block_on(Runner::new_async(&gpu, exact, SHORTER, 32))

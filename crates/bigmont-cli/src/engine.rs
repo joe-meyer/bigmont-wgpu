@@ -12,10 +12,13 @@
 //! answers on the CPU for the rest of the process. Verdicts are correct in every path: a failed
 //! GPU run contributes nothing, the bucket is redone from scratch.
 
-use crate::tune;
+use crate::cache::FileCache;
+use crate::log::StderrObserver;
 use megamath::gpu::{AdapterSelector, Gpu, is_device_error};
 use megamath::kernel::KernelConfig;
 use megamath::runner::{Runner, Verdict};
+use megamath::tune::{self, Cache};
+use megamath::validate;
 use num_bigint::BigUint;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -82,9 +85,9 @@ pub struct Options {
     pub inject_loss_on_open: u32,
 }
 
-/// The default [`Options::capacity`]. The autotuner times every GPU candidate on this many instances,
-/// so it measures the batch size the runner will really use.
-pub const DEFAULT_CAPACITY: u32 = 16384;
+/// The default [`Options::capacity`] (the library's; the autotuner times every GPU candidate on
+/// this many instances).
+pub use megamath::runner::DEFAULT_CAPACITY;
 
 impl Default for Options {
     fn default() -> Options {
@@ -278,14 +281,14 @@ fn retarget_check(
         return known.clone();
     }
     let test_bits = tune::class_bits(class).min(cfg.r_bits().saturating_sub(4));
-    let outcome = tune::self_test(gpu, *cfg, test_bits);
+    let outcome = pollster::block_on(validate::self_test(gpu, *cfg, test_bits));
     if let Err(e) = &outcome {
         // A device-level failure says nothing about `cfg`: not a verdict, not counted (the bucket is
         // redone after recovery and this check runs again).
         if device_failure(gpu, e) {
             return outcome;
         }
-        // `e` already names the configuration (see `tune::self_test`).
+        // `e` already names the configuration (see `validate::self_test`).
         eprintln!("bigmont: a retargeted kernel failed its self-test at {test_bits} bits: {e}");
     }
     report.retarget_self_tests += 1;
@@ -602,13 +605,15 @@ impl Engine {
             // Tune once per limb class, not per bit length; the Runner is still per exact length.
             let class = tune::limb_class(bits);
             if !self.tuned.contains_key(&class) {
-                let tuned = tune::autotune(
+                let file = self.opts.cache.as_ref().map(FileCache::new);
+                let tuned = pollster::block_on(tune::autotune(
                     gpu,
                     bits,
-                    self.opts.cache.as_deref(),
+                    file.as_ref().map(|c| c as &dyn Cache),
                     self.opts.retune,
                     self.opts.scheme,
-                )
+                    &StderrObserver,
+                ))
                 .map(|t| t.cfg);
                 if let Err(e) = &tuned
                     && device_failure(gpu, e)

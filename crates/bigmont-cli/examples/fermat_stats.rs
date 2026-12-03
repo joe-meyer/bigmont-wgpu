@@ -7,12 +7,13 @@
 //! squaring structure, to compare the two on the same candidates.
 //! `--tpi N` and `--wg N` override the tuned lane count and workgroup size the same way.
 
-use bigmont_cli::tune::SchemeChoice;
-use bigmont_cli::{formats, tune};
+use bigmont_cli::formats;
+use bigmont_cli::log::StderrObserver;
 use megamath::gpu::Gpu;
 use megamath::kernel::{KernelConfig, parse_squaring};
 use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
+use megamath::tune::{self, SchemeChoice};
 use std::path::Path;
 use std::time::Instant;
 
@@ -59,7 +60,15 @@ fn main() {
         .expect("no candidates") as u32;
     let gpu = Gpu::open(&megamath::gpu::AdapterSelector::from_env()).expect("no GPU");
     println!("adapter: {}", gpu.describe());
-    let tuned = tune::autotune(&gpu, bits, None, true, choice).expect("autotune");
+    let tuned = pollster::block_on(tune::autotune(
+        &gpu,
+        bits,
+        None,
+        true,
+        choice,
+        &StderrObserver,
+    ))
+    .expect("autotune");
     println!(
         "config: {:?} ({:.0} squarings/s measured by autotune)",
         tuned.cfg, tuned.squarings_per_sec

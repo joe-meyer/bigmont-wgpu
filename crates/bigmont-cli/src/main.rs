@@ -24,12 +24,15 @@
 //! on Windows, `$XDG_CACHE_HOME/bigmont/tune.cache` or `~/.cache/bigmont/tune.cache` elsewhere); `--no-cache`
 //! tunes every run and writes nothing. With no usable cache location the engine runs without a cache.
 
+use bigmont_cli::cache::{self as file_cache, FileCache};
 use bigmont_cli::canary;
 use bigmont_cli::early_exit::{run_waves, schedule};
 use bigmont_cli::engine::{Backend, Engine, EngineReport, Options};
-use bigmont_cli::{formats, tune};
+use bigmont_cli::formats;
 use megamath::gpu::{AdapterSelector, Gpu};
 use megamath::kernel::{KernelConfig, Packing, Squaring};
+use megamath::tune;
+use megamath::validate;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -229,10 +232,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     if a.no_cache && a.cache_flag.is_some() {
         return Err(usage_err("--cache and --no-cache are mutually exclusive"));
     }
-    a.opts.cache = tune::resolve_cache(
+    a.opts.cache = file_cache::resolve_cache(
         a.cache_flag.take(),
         a.no_cache,
-        &tune::CacheEnv::from_process(),
+        &file_cache::CacheEnv::from_process(),
         cfg!(windows),
     );
     Ok(a)
@@ -542,6 +545,8 @@ fn cmd_tune(a: Args) -> Result<ExitCode, String> {
             choice_name(choice)
         ));
     }
+    // One reference set for every row's self-test (bits is a class representative, at least 48).
+    let answers = validate::KnownAnswers::for_bits(bits).map_err(|e| format!("bigmont: {e}"))?;
     println!(
         "{} bits: limb class {class}, tuned at {bits} bits, --limbs {}, {} candidate configurations",
         a.bits,
@@ -560,7 +565,9 @@ fn cmd_tune(a: Args) -> Result<ExitCode, String> {
             (Squaring::Symmetric, Packing::Limbs) => format!("{}s", cfg.scheme.name()),
             (Squaring::Symmetric, Packing::Pairs) => format!("{}sp", cfg.scheme.name()),
         };
-        match tune::self_test(&gpu, cfg, bits).and_then(|()| tune::measure(&gpu, cfg)) {
+        let outcome = pollster::block_on(validate::self_test_with(&gpu, cfg, &answers))
+            .and_then(|()| pollster::block_on(tune::measure(&gpu, cfg)));
+        match outcome {
             Ok(rate) => {
                 println!(
                     "{scheme:>6} {:>4} {:>5} {:>16.0}  ok",
@@ -599,7 +606,7 @@ fn cmd_tune(a: Args) -> Result<ExitCode, String> {
             );
             match &a.opts.cache {
                 Some(path) => {
-                    tune::store(&gpu, bits, choice, &cfg, rate, path);
+                    tune::store(&gpu, bits, choice, &cfg, rate, &FileCache::new(path));
                     println!("cached in {}", path.display());
                 }
                 None => println!("not cached (--no-cache, or no cache location)"),

@@ -1,13 +1,40 @@
-use bigmont_cli::tune::{
-    self,
-    SchemeChoice::{self, Auto, Only},
-};
+use bigmont_cli::cache::{self as file_cache, FileCache};
 use megamath::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
+use megamath::observe::Silent;
 use megamath::scheme::LimbScheme::{Limb13, Limb32};
+use megamath::tune::{
+    self, Cache,
+    SchemeChoice::{self, Auto, Only},
+};
+use megamath::validate;
 use std::path::{Path, PathBuf};
 
 mod common;
+
+/// `tune::autotune` on a file cache at `cache` (or none), blocking, without printing.
+fn autotune(
+    gpu: &Gpu,
+    bits: u32,
+    cache: Option<&Path>,
+    retune: bool,
+    choice: SchemeChoice,
+) -> Result<tune::Tuned, String> {
+    let file = cache.map(FileCache::new);
+    pollster::block_on(tune::autotune(
+        gpu,
+        bits,
+        file.as_ref().map(|c| c as &dyn Cache),
+        retune,
+        choice,
+        &Silent,
+    ))
+}
+
+/// `validate::self_test`, blocking.
+fn self_test(gpu: &Gpu, cfg: KernelConfig, bits: u32) -> Result<(), String> {
+    pollster::block_on(validate::self_test(gpu, cfg, bits))
+}
 
 /// Strict-test skip decision: when `ok` is false the test must be skipped, which is only allowed
 /// with BIGMONT_ALLOW_SKIP=1 (otherwise the test fails). Returns true when the caller should return.
@@ -38,7 +65,7 @@ fn temp_cache(tag: &str) -> (PathBuf, PathBuf) {
 /// Runs a real autotune to create a cache file and returns the cache key (everything before the
 /// last two `|` fields of its only line).
 fn seed_cache(gpu: &Gpu, cache: &Path) -> String {
-    let first = tune::autotune(gpu, 1019, Some(cache), false, Auto).expect("autotune");
+    let first = autotune(gpu, 1019, Some(cache), false, Auto).expect("autotune");
     assert!(!first.from_cache);
     let text = std::fs::read_to_string(cache).expect("cache written");
     let line = text
@@ -77,7 +104,7 @@ fn self_test_accepts_a_good_config_at_two_sizes() {
             return;
         }
         let cfg = cfg.unwrap();
-        tune::self_test(&gpu, cfg, bits).unwrap_or_else(|e| panic!("{cfg:?}: {e}"));
+        self_test(&gpu, cfg, bits).unwrap_or_else(|e| panic!("{cfg:?}: {e}"));
     }
 }
 
@@ -85,7 +112,7 @@ fn self_test_accepts_a_good_config_at_two_sizes() {
 fn self_test_rejects_a_config_too_small_for_the_numbers() {
     let Some(gpu) = gpu() else { return };
     let cfg = KernelConfig::new(8, 64, Variant::Unrolled).with_limbs(80); // too small for 2029 bits
-    let err = tune::self_test(&gpu, cfg, 2029).expect_err("must be rejected");
+    let err = self_test(&gpu, cfg, 2029).expect_err("must be rejected");
     assert!(
         err.contains("limbs"),
         "error should say why and name the config: {err}"
@@ -101,22 +128,21 @@ fn autotune_picks_a_verified_config_and_uses_its_cache() {
     let Some(gpu) = gpu() else { return };
     let (dir, cache) = temp_cache("basic");
     if tune::candidates(&gpu, 1019, Auto).is_empty() {
-        assert!(tune::autotune(&gpu, 1019, Some(&cache), false, Auto).is_err());
+        assert!(autotune(&gpu, 1019, Some(&cache), false, Auto).is_err());
         skip_unless(
             false,
             "no subgroup candidates; autotune returned Err as designed",
         );
         return;
     }
-    let first = tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("autotune");
+    let first = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("autotune");
     assert!(!first.from_cache);
     assert!(first.squarings_per_sec > 0.0);
     assert!(cache.exists());
-    let second =
-        tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("autotune from cache");
+    let second = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("autotune from cache");
     assert!(second.from_cache);
     assert_eq!(second.cfg, first.cfg);
-    let third = tune::autotune(&gpu, 1019, Some(&cache), true, Auto).expect("retune");
+    let third = autotune(&gpu, 1019, Some(&cache), true, Auto).expect("retune");
     assert!(!third.from_cache);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -145,11 +171,11 @@ fn a_corrupt_cache_is_ignored_and_rewritten() {
     ];
     std::fs::write(&cache, garbage.join("\n") + "\n").unwrap();
     let tuned =
-        tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune after corrupt cache");
+        autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune after corrupt cache");
     assert!(!tuned.from_cache);
     // A valid entry was written back: the next call is served from the cache.
-    let again = tune::autotune(&gpu, 1019, Some(&cache), false, Auto)
-        .expect("autotune from rewritten cache");
+    let again =
+        autotune(&gpu, 1019, Some(&cache), false, Auto).expect("autotune from rewritten cache");
     assert!(again.from_cache);
     assert_eq!(again.cfg, tuned.cfg);
     let _ = std::fs::remove_dir_all(dir);
@@ -168,7 +194,7 @@ fn a_cache_entry_naming_a_non_candidate_falls_back_to_a_retune() {
     let key = seed_cache(&gpu, &cache);
     // tpi 8 with wg 100 is not among the candidates (wg is 64, 128 or 256).
     std::fs::write(&cache, format!("{key}|unrolled 8 100|1e9\n")).unwrap();
-    let tuned = tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune");
+    let tuned = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune");
     assert!(!tuned.from_cache);
     assert_ne!(tuned.squarings_per_sec, 1e9);
     let _ = std::fs::remove_dir_all(dir);
@@ -183,9 +209,9 @@ fn env(
     local: Option<&str>,
     xdg: Option<&str>,
     home: Option<&str>,
-) -> tune::CacheEnv {
+) -> file_cache::CacheEnv {
     let p = |s: Option<&str>| s.map(P::from);
-    tune::CacheEnv {
+    file_cache::CacheEnv {
         bigmont_cache: p(bigmont),
         local_app_data: p(local),
         xdg_cache_home: p(xdg),
@@ -202,7 +228,7 @@ fn default_cache_path_on_windows_is_under_localappdata() {
         Some("/home/j"),
     );
     assert_eq!(
-        tune::default_cache_path(&e, true),
+        file_cache::default_cache_path(&e, true),
         Some(
             P::from(r"C:\Users\j\AppData\Local")
                 .join("bigmont")
@@ -210,7 +236,7 @@ fn default_cache_path_on_windows_is_under_localappdata() {
         )
     );
     assert_eq!(
-        tune::default_cache_path(&env(None, None, Some("/xdg"), Some("/home/j")), true),
+        file_cache::default_cache_path(&env(None, None, Some("/xdg"), Some("/home/j")), true),
         None,
         "no LOCALAPPDATA: run without a cache"
     );
@@ -220,12 +246,12 @@ fn default_cache_path_on_windows_is_under_localappdata() {
 fn default_cache_path_elsewhere_prefers_xdg_then_home() {
     let e = env(None, None, Some("/xdg"), Some("/home/j"));
     assert_eq!(
-        tune::default_cache_path(&e, false),
+        file_cache::default_cache_path(&e, false),
         Some(P::from("/xdg").join("bigmont").join("tune.cache"))
     );
     let e = env(None, None, None, Some("/home/j"));
     assert_eq!(
-        tune::default_cache_path(&e, false),
+        file_cache::default_cache_path(&e, false),
         Some(
             P::from("/home/j")
                 .join(".cache")
@@ -235,7 +261,7 @@ fn default_cache_path_elsewhere_prefers_xdg_then_home() {
     );
     let e = env(None, None, Some(""), Some("/home/j"));
     assert_eq!(
-        tune::default_cache_path(&e, false),
+        file_cache::default_cache_path(&e, false),
         Some(
             P::from("/home/j")
                 .join(".cache")
@@ -245,12 +271,12 @@ fn default_cache_path_elsewhere_prefers_xdg_then_home() {
         "empty XDG_CACHE_HOME counts as unset"
     );
     assert_eq!(
-        tune::default_cache_path(&env(None, None, None, None), false),
+        file_cache::default_cache_path(&env(None, None, None, None), false),
         None,
         "no home directory: run without a cache"
     );
     assert_eq!(
-        tune::default_cache_path(&env(None, None, None, Some("")), false),
+        file_cache::default_cache_path(&env(None, None, None, Some("")), false),
         None
     );
 }
@@ -265,12 +291,15 @@ fn bigmont_cache_overrides_the_default_on_every_platform() {
             Some("/home/j"),
         );
         assert_eq!(
-            tune::default_cache_path(&e, windows),
+            file_cache::default_cache_path(&e, windows),
             Some(P::from("/custom/tune.cache"))
         );
         // Even with no home at all.
         assert_eq!(
-            tune::default_cache_path(&env(Some("/custom/tune.cache"), None, None, None), windows),
+            file_cache::default_cache_path(
+                &env(Some("/custom/tune.cache"), None, None, None),
+                windows
+            ),
             Some(P::from("/custom/tune.cache"))
         );
     }
@@ -280,16 +309,16 @@ fn bigmont_cache_overrides_the_default_on_every_platform() {
 fn resolve_cache_applies_the_flags_over_the_default() {
     let e = env(Some("/from-env"), None, None, None);
     assert_eq!(
-        tune::resolve_cache(Some(P::from("/flag")), false, &e, false),
+        file_cache::resolve_cache(Some(P::from("/flag")), false, &e, false),
         Some(P::from("/flag")),
         "--cache beats BIGMONT_CACHE"
     );
     assert_eq!(
-        tune::resolve_cache(None, false, &e, false),
+        file_cache::resolve_cache(None, false, &e, false),
         Some(P::from("/from-env"))
     );
     assert_eq!(
-        tune::resolve_cache(None, true, &e, false),
+        file_cache::resolve_cache(None, true, &e, false),
         None,
         "--no-cache disables the default"
     );
@@ -300,9 +329,9 @@ fn write_cache_is_atomic_creates_parents_and_replaces_its_own_key() {
     let dir = std::env::temp_dir().join(format!("bigmont-write-cache-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let cache = dir.join("a").join("b").join("tune.cache"); // parents do not exist
-    tune::write_cache(&cache, "k1", "v1");
-    tune::write_cache(&cache, "k2", "v2");
-    tune::write_cache(&cache, "k1", "v3");
+    file_cache::write_cache(&cache, "k1", "v1");
+    file_cache::write_cache(&cache, "k2", "v2");
+    file_cache::write_cache(&cache, "k1", "v3");
     let text = std::fs::read_to_string(&cache).unwrap();
     assert_eq!(text.lines().collect::<Vec<_>>(), ["k2|v2", "k1|v3"]);
     let names: Vec<_> = std::fs::read_dir(cache.parent().unwrap())
@@ -376,7 +405,7 @@ fn self_test_refuses_lengths_too_small_for_a_meaningful_test_instead_of_hanging(
         return;
     }
     for bits in [2u32, 9, 31] {
-        let err = tune::self_test(&gpu, cfg, bits).expect_err("must be refused");
+        let err = self_test(&gpu, cfg, bits).expect_err("must be refused");
         assert!(err.contains("at least 32"), "{bits} bits: {err}");
     }
 }
@@ -393,7 +422,7 @@ fn autotune_shares_one_cache_entry_across_a_limb_class_including_two_bit_numbers
     let (dir, cache) = temp_cache("class");
     // 2 bits: only the number 3 exists, so a self-test at 2 bits would be impossible; the class
     // representative (48 bits) is used.
-    let first = tune::autotune(&gpu, 2, Some(&cache), false, Auto).expect("autotune at 2 bits");
+    let first = autotune(&gpu, 2, Some(&cache), false, Auto).expect("autotune at 2 bits");
     assert!(!first.from_cache);
     // Whichever scheme Auto picked, the shape at 2 bits is the same kernel (4 limbs at tpi 4, ...).
     let at = |scheme, bits| {
@@ -403,8 +432,8 @@ fn autotune_shares_one_cache_entry_across_a_limb_class_including_two_bit_numbers
     };
     assert_eq!(first.cfg, at(first.cfg.scheme, 2));
     for bits in [20u32, 40, 48] {
-        let again = tune::autotune(&gpu, bits, Some(&cache), false, Auto)
-            .expect("autotune from the class entry");
+        let again =
+            autotune(&gpu, bits, Some(&cache), false, Auto).expect("autotune from the class entry");
         assert!(
             again.from_cache,
             "{bits} bits shares the 2-bit class and must be served from the cache"
@@ -422,7 +451,7 @@ fn autotune_shares_one_cache_entry_across_a_limb_class_including_two_bit_numbers
         .count();
     assert_eq!(lines, 1, "one cache line for the whole class");
     // 49 bits is the next class: not served from that entry.
-    let next = tune::autotune(&gpu, 49, Some(&cache), false, Auto).expect("autotune at 49 bits");
+    let next = autotune(&gpu, 49, Some(&cache), false, Auto).expect("autotune at 49 bits");
     assert!(!next.from_cache);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -492,7 +521,7 @@ fn cache_values_round_trip_for_both_schemes_and_old_lines_stay_valid() {
 
 #[test]
 fn a_forced_scheme_has_its_own_cache_key_and_never_touches_the_auto_entry() {
-    use bigmont_cli::tune::cache_key_text;
+    use megamath::tune::cache_key_text;
     let class = tune::limb_class(1019);
     let auto = cache_key_text("Some GPU", "Vulkan", "drv", "info", 1019, Auto);
     let f13 = cache_key_text("Some GPU", "Vulkan", "drv", "info", 1019, Only(Limb13));
@@ -546,13 +575,13 @@ fn a_forced_scheme_has_its_own_cache_key_and_never_touches_the_auto_entry() {
     let dir = std::env::temp_dir().join(format!("bigmont-key-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let cache = dir.join("tune.cache");
-    tune::write_cache(&cache, &legacy, "unrolled 8 64|9");
-    tune::write_cache(&cache, &auto, "unrolled 8 64|1");
-    tune::write_cache(&cache, &f32, "unrolled32 8 64|2");
-    tune::write_cache(&cache, &f13, "unrolled 4 64|3");
+    file_cache::write_cache(&cache, &legacy, "unrolled 8 64|9");
+    file_cache::write_cache(&cache, &auto, "unrolled 8 64|1");
+    file_cache::write_cache(&cache, &f32, "unrolled32 8 64|2");
+    file_cache::write_cache(&cache, &f13, "unrolled 4 64|3");
     // Rewriting each key replaces only its own line; a legacy line survives every write.
-    tune::write_cache(&cache, &auto, "unrolled 16 64|4");
-    tune::write_cache(&cache, &f32, "unrolled32 16 64|5");
+    file_cache::write_cache(&cache, &auto, "unrolled 16 64|4");
+    file_cache::write_cache(&cache, &f32, "unrolled32 16 64|5");
     let mut lines: Vec<String> = std::fs::read_to_string(&cache)
         .unwrap()
         .lines()
@@ -623,20 +652,20 @@ fn a_forced_32_bit_autotune_returns_a_verified_32_bit_kernel() {
         return;
     }
     let (dir, cache) = temp_cache("only32");
-    let t = tune::autotune(&gpu, 1019, Some(&cache), false, Only(Limb32))
-        .expect("forced 32-bit autotune");
+    let t =
+        autotune(&gpu, 1019, Some(&cache), false, Only(Limb32)).expect("forced 32-bit autotune");
     assert_eq!(t.cfg.scheme, Limb32);
     assert!(!t.from_cache && t.squarings_per_sec > 0.0);
     let bits = tune::class_bits(tune::limb_class(1019));
     assert!(tune::candidates(&gpu, bits, Only(Limb32)).contains(&t.cfg));
-    tune::self_test(&gpu, t.cfg, bits).expect("the winner passes its self-test again");
+    self_test(&gpu, t.cfg, bits).expect("the winner passes its self-test again");
     let text = std::fs::read_to_string(&cache).unwrap();
     assert!(
         text.contains("|only-32|")
             && (text.contains("|unrolled32 ") || text.contains("|unrolled32sym ")),
         "{text}"
     );
-    let again = tune::autotune(&gpu, 1019, Some(&cache), false, Only(Limb32)).expect("from cache");
+    let again = autotune(&gpu, 1019, Some(&cache), false, Only(Limb32)).expect("from cache");
     assert!(again.from_cache);
     assert_eq!(again.cfg, t.cfg);
     let _ = std::fs::remove_dir_all(dir);
@@ -649,8 +678,8 @@ fn a_forced_13_bit_autotune_returns_a_13_bit_kernel() {
         return;
     }
     let (dir, cache) = temp_cache("only13");
-    let t = tune::autotune(&gpu, 1019, Some(&cache), false, Only(Limb13))
-        .expect("forced 13-bit autotune");
+    let t =
+        autotune(&gpu, 1019, Some(&cache), false, Only(Limb13)).expect("forced 13-bit autotune");
     assert_eq!(t.cfg.scheme, Limb13);
     let text = std::fs::read_to_string(&cache).unwrap();
     assert!(
@@ -671,7 +700,7 @@ fn auto_caches_its_winner_with_the_scheme_and_a_forced_run_leaves_that_entry_alo
     }
     let (dir, cache) = temp_cache("autoscheme");
     let bits = tune::class_bits(tune::limb_class(1019));
-    let first = tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("auto autotune");
+    let first = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("auto autotune");
     assert!(!first.from_cache);
     assert!(
         tune::candidates(&gpu, bits, Auto).contains(&first.cfg),
@@ -696,12 +725,12 @@ fn auto_caches_its_winner_with_the_scheme_and_a_forced_run_leaves_that_entry_alo
     );
     assert!(!line.contains("only-"));
 
-    let second = tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("auto from cache");
+    let second = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("auto from cache");
     assert!(second.from_cache);
     assert_eq!(second.cfg, first.cfg);
 
     // A forced run adds its own line and does not replace or delete the Auto one.
-    let forced = tune::autotune(&gpu, 1019, Some(&cache), false, Only(Limb13)).expect("forced 13");
+    let forced = autotune(&gpu, 1019, Some(&cache), false, Only(Limb13)).expect("forced 13");
     assert!(!forced.from_cache);
     let lines = std::fs::read_to_string(&cache)
         .unwrap()
@@ -709,15 +738,14 @@ fn auto_caches_its_winner_with_the_scheme_and_a_forced_run_leaves_that_entry_alo
         .filter(|l| !l.is_empty())
         .count();
     assert_eq!(lines, 2, "one Auto line and one forced line");
-    let third =
-        tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("auto from cache again");
+    let third = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("auto from cache again");
     assert!(
         third.from_cache,
         "the forced run must not have disturbed the Auto entry"
     );
     assert_eq!(third.cfg, first.cfg);
     // A forced retune replaces only the forced line.
-    let _ = tune::autotune(&gpu, 1019, Some(&cache), true, Only(Limb13)).expect("forced retune");
+    let _ = autotune(&gpu, 1019, Some(&cache), true, Only(Limb13)).expect("forced retune");
     assert_eq!(
         std::fs::read_to_string(&cache)
             .unwrap()
@@ -738,15 +766,15 @@ fn a_cache_line_from_another_scheme_or_an_unknown_word_is_a_miss() {
     let (dir, cache) = temp_cache("foreign");
     // Under Only(Limb13) a 32-bit line (even one planted under the forced key) is not a candidate.
     let key = tune::cache_key(&gpu, 1019, Only(Limb13));
-    tune::write_cache(&cache, &key, "unrolled32 8 64|1e9");
-    let t = tune::autotune(&gpu, 1019, Some(&cache), false, Only(Limb13)).expect("retune");
+    file_cache::write_cache(&cache, &key, "unrolled32 8 64|1e9");
+    let t = autotune(&gpu, 1019, Some(&cache), false, Only(Limb13)).expect("retune");
     assert!(!t.from_cache);
     assert_eq!(t.cfg.scheme, Limb13);
     assert_ne!(t.squarings_per_sec, 1e9);
     // An unknown first word is a miss under Auto too.
     let auto_key = tune::cache_key(&gpu, 1019, Auto);
-    tune::write_cache(&cache, &auto_key, "unrolled64 8 64|1e9");
-    let t = tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune");
+    file_cache::write_cache(&cache, &auto_key, "unrolled64 8 64|1e9");
+    let t = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune");
     assert!(!t.from_cache);
     assert_ne!(t.squarings_per_sec, 1e9);
     let _ = std::fs::remove_dir_all(dir);
@@ -764,9 +792,8 @@ fn a_legacy_auto_cache_line_without_the_choice_field_is_a_miss_and_is_retuned() 
     let key = tune::cache_key(&gpu, 1019, Auto);
     let legacy = key.replacen(&format!("|any|{}|", tune::MEASURE_GENERATION), "|", 1);
     assert_ne!(legacy, key);
-    tune::write_cache(&cache, &legacy, "unrolled 4 64|1e9");
-    let t =
-        tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune past the legacy line");
+    file_cache::write_cache(&cache, &legacy, "unrolled 4 64|1e9");
+    let t = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune past the legacy line");
     assert!(!t.from_cache, "a legacy line must not be served");
     assert_ne!(t.squarings_per_sec, 1e9);
     let text = std::fs::read_to_string(&cache).unwrap();
@@ -779,7 +806,7 @@ fn a_legacy_auto_cache_line_without_the_choice_field_is_a_miss_and_is_retuned() 
             .any(|l| l == format!("{legacy}|unrolled 4 64|1e9")),
         "the legacy line is left alone: {text}"
     );
-    let again = tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("from the new entry");
+    let again = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("from the new entry");
     assert!(again.from_cache);
     assert_eq!(again.cfg, t.cfg);
     let _ = std::fs::remove_dir_all(dir);
@@ -805,58 +832,38 @@ fn a_candidate_list_without_32_bit_configs_never_matches_a_32_bit_cache_line() {
         }
         v
     };
-    let key = "Some GPU|Vulkan|drv info|79";
-    let line = |text: &str| vec![format!("{key}|{text}")];
     for text in [
         "unrolled32 8 64|1e9",
         "unrolled32 4 256|5",
         "unrolled32 32 64|7",
     ] {
         assert_eq!(
-            tune::cache_lookup(&line(text), key, &shapes(Limb13)),
+            tune::cache_lookup(text, &shapes(Limb13)),
             None,
             "{text}: no Limb32 candidate"
         );
-        let hit = tune::cache_lookup(&line(text), key, &shapes(Limb32))
+        let hit = tune::cache_lookup(text, &shapes(Limb32))
             .unwrap_or_else(|| panic!("{text}: a Limb32 candidate matches"));
         assert_eq!(hit.0.scheme, Limb32);
     }
     // And the 13-bit line is a miss when only 32-bit candidates are offered (a forced 32 run).
     assert_eq!(
-        tune::cache_lookup(&line("unrolled 8 64|1e9"), key, &shapes(Limb32)),
+        tune::cache_lookup("unrolled 8 64|1e9", &shapes(Limb32)),
         None
     );
-    let hit =
-        tune::cache_lookup(&line("unrolled 8 64|2.5"), key, &shapes(Limb13)).expect("13-bit hit");
+    let hit = tune::cache_lookup("unrolled 8 64|2.5", &shapes(Limb13)).expect("13-bit hit");
     assert_eq!(
         (hit.0.scheme, hit.0.tpi, hit.0.wg, hit.1),
         (Limb13, 8, 64, 2.5)
     );
-    // Other keys, unknown words and non-candidate shapes are misses; the first matching line wins.
+    // Unknown words and non-candidate shapes are misses.
     assert_eq!(
-        tune::cache_lookup(
-            &["other|key|unrolled 8 64|1".to_string()],
-            key,
-            &shapes(Limb13)
-        ),
+        tune::cache_lookup("unrolled64 8 64|1", &shapes(Limb13)),
         None
     );
     assert_eq!(
-        tune::cache_lookup(&line("unrolled64 8 64|1"), key, &shapes(Limb13)),
+        tune::cache_lookup("unrolled 8 100|1", &shapes(Limb13)),
         None
-    );
-    assert_eq!(
-        tune::cache_lookup(&line("unrolled 8 100|1"), key, &shapes(Limb13)),
-        None
-    );
-    let both = vec![
-        format!("{key}|unrolled32 8 64|9"),
-        format!("{key}|unrolled 8 64|3"),
-    ];
-    assert_eq!(
-        tune::cache_lookup(&both, key, &shapes(Limb13)).map(|h| h.1),
-        Some(3.0),
-        "the 32-bit line is skipped, the 13-bit one served"
     );
 }
 
@@ -871,15 +878,15 @@ fn a_32_bit_cache_line_is_ignored_on_an_adapter_that_cannot_run_it() {
         return;
     }
     let (dir, cache) = temp_cache("noint64");
-    tune::write_cache(
+    file_cache::write_cache(
         &cache,
         &tune::cache_key(&gpu, 1019, Auto),
         "unrolled32 8 64|1e9",
     );
-    let t = tune::autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune");
+    let t = autotune(&gpu, 1019, Some(&cache), false, Auto).expect("retune");
     assert!(!t.from_cache);
     assert_eq!(t.cfg.scheme, Limb13);
-    let err = tune::autotune(&gpu, 1019, Some(&cache), false, Only(Limb32)).expect_err("no int64");
+    let err = autotune(&gpu, 1019, Some(&cache), false, Only(Limb32)).expect_err("no int64");
     assert!(err.contains("int64"), "{err}");
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -923,15 +930,14 @@ fn symmetric_cache_values_round_trip_and_older_readers_see_a_miss() {
     );
     assert_eq!(tune::parse_value("unrolledsympairs 8 64|2.5"), None);
     // The two packings are different candidates: a cached one never resolves to the other.
-    let key = "k";
-    let line = vec![format!("{key}|unrolledsympairs 8 64|3")];
+    let line = "unrolledsympairs 8 64|3";
     assert_eq!(
-        tune::cache_lookup(&line, key, &[sym13]),
+        tune::cache_lookup(line, &[sym13]),
         None,
         "a pairs line must not resolve to the unpacked candidate"
     );
     assert_eq!(
-        tune::cache_lookup(&line, key, &[sym13, pairs13]).map(|(c, _)| c),
+        tune::cache_lookup(line, &[sym13, pairs13]).map(|(c, _)| c),
         Some(pairs13)
     );
 }
@@ -941,21 +947,16 @@ fn a_cached_fused_or_symmetric_winner_resolves_to_its_own_candidate() {
     let fused = KernelConfig::for_bits_scheme(Limb32, 2029, 4, 128, Variant::Unrolled);
     let sym = fused.with_squaring(Squaring::Symmetric);
     let cands = [fused, sym];
-    let key = "adapter|class";
-    let line = |v: &str| vec![format!("{key}|{v}")];
     assert_eq!(
-        tune::cache_lookup(&line("unrolled32 4 128|5"), key, &cands),
+        tune::cache_lookup("unrolled32 4 128|5", &cands),
         Some((fused, 5.0))
     );
     assert_eq!(
-        tune::cache_lookup(&line("unrolled32sym 4 128|6"), key, &cands),
+        tune::cache_lookup("unrolled32sym 4 128|6", &cands),
         Some((sym, 6.0))
     );
     // A symmetric line for a shape that is not offered (here: only the fused candidate) is a miss.
-    assert_eq!(
-        tune::cache_lookup(&line("unrolled32sym 4 128|6"), key, &[fused]),
-        None
-    );
+    assert_eq!(tune::cache_lookup("unrolled32sym 4 128|6", &[fused]), None);
 }
 
 #[test]
@@ -1004,14 +1005,19 @@ fn the_fastest_candidate_that_passes_the_self_test_wins_and_only_it_and_faster_o
     // b and d tie at the top: b comes first in candidate order. b fails, so d is next, and passes.
     let mut tried = Vec::new();
     let mut reasons = Vec::new();
-    let got = tune::first_verified(timed.clone(), &mut reasons, |cfg| {
-        tried.push(cfg);
-        if cfg == b {
-            Err((false, "b: wrong value".to_string()))
-        } else {
-            Ok(())
-        }
-    })
+    let got = pollster::block_on(tune::first_verified(
+        timed.clone(),
+        &mut reasons,
+        &Silent,
+        async |cfg| {
+            tried.push(cfg);
+            if cfg == b {
+                Err((false, "b: wrong value".to_string()))
+            } else {
+                Ok(())
+            }
+        },
+    ))
     .expect("no device failure")
     .expect("a candidate passes");
     assert_eq!(
@@ -1023,9 +1029,12 @@ fn the_fastest_candidate_that_passes_the_self_test_wins_and_only_it_and_faster_o
 
     // None passes: Ok(None), every reason kept, in speed order.
     let mut reasons = Vec::new();
-    let none = tune::first_verified(timed.clone(), &mut reasons, |cfg| {
-        Err((false, format!("{}x{}", cfg.tpi, cfg.wg)))
-    })
+    let none = pollster::block_on(tune::first_verified(
+        timed.clone(),
+        &mut reasons,
+        &Silent,
+        async |cfg| Err((false, format!("{}x{}", cfg.tpi, cfg.wg))),
+    ))
     .expect("no device failure");
     assert!(none.is_none());
     assert_eq!(reasons, ["8x64", "8x128", "4x128", "4x64"]);
@@ -1033,11 +1042,41 @@ fn the_fastest_candidate_that_passes_the_self_test_wins_and_only_it_and_faster_o
     // A device failure stops at once and is the error.
     let mut tried = 0;
     let mut reasons = Vec::new();
-    let err = tune::first_verified(timed, &mut reasons, |_| {
-        tried += 1;
-        Err((true, "device lost".to_string()))
-    })
+    let err = pollster::block_on(tune::first_verified(
+        timed,
+        &mut reasons,
+        &Silent,
+        async |_| {
+            tried += 1;
+            Err((true, "device lost".to_string()))
+        },
+    ))
     .expect_err("a device failure is an Err");
     assert_eq!((err.as_str(), tried), ("device lost", 1));
     assert!(reasons.is_empty());
+}
+
+#[test]
+fn a_file_cache_serves_the_first_line_of_its_key_and_round_trips_a_store() {
+    // Pure, no GPU.
+    use bigmont_cli::cache::FileCache;
+    use megamath::tune::Cache;
+    let dir = std::env::temp_dir().join(format!("bigmont-file-cache-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("tune.cache");
+    let c = FileCache::new(&path);
+    assert_eq!(c.lookup("k"), None, "a missing file is a miss");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        &path,
+        "other|key|unrolled 8 64|1\nk|unrolled32 8 64|9\nk|unrolled 8 64|3\n",
+    )
+    .unwrap();
+    assert_eq!(c.lookup("k").as_deref(), Some("unrolled32 8 64|9"));
+    assert_eq!(c.lookup("other|key").as_deref(), Some("unrolled 8 64|1"));
+    assert_eq!(c.lookup("missing"), None);
+    c.store("k", "unrolled 4 64|7");
+    assert_eq!(c.lookup("k").as_deref(), Some("unrolled 4 64|7"));
+    assert_eq!(c.path(), path.as_path());
+    let _ = std::fs::remove_dir_all(dir);
 }
