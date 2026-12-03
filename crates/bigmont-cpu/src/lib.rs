@@ -5,7 +5,7 @@
 //! (the algorithm of `bigmont_oracle::gerbicz_model` and of the GPU's checked runs), so a silent
 //! arithmetic error on the CPU is reported as [`Checked::Alarm`] instead of a wrong verdict.
 
-use bigmont_oracle::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
+use megamath::arith::montgomery::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
 use num_bigint::BigUint;
 use num_traits::One;
 
@@ -423,6 +423,18 @@ pub enum Checked {
     Prp,
     /// The check failed: the computation went wrong somewhere and its result says nothing.
     Alarm,
+}
+
+/// The library's primality answer for a checked CPU run: an alarm is a retest.
+impl From<Checked> for megamath::primality::Verdict {
+    fn from(c: Checked) -> megamath::primality::Verdict {
+        use megamath::primality::Verdict;
+        match c {
+            Checked::Composite => Verdict::Composite,
+            Checked::Prp => Verdict::ProbablePrime,
+            Checked::Alarm => Verdict::Retest,
+        }
+    }
 }
 
 /// The Montgomery arithmetic the checked ladder uses, so that tests can wrap [`Mont`] in an adapter

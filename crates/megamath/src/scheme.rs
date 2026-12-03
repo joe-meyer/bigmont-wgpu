@@ -2,10 +2,11 @@
 //! representation (limb count for a bit length, R, host-side packing, the Montgomery factor) lives
 //! here, so the runner and the tuner never name a limb width.
 
-use bigmont_oracle::{
-    LIMB_BITS, LIMB_MASK, limbs_for_bits, mont_square_chain_bits, neg_inv_limb, neg_inv_u32,
-    pack_limbs_n, pack_u32_limbs, unpack_limbs, unpack_u32_limbs,
+use crate::arith::montgomery::{
+    LIMB_BITS, LIMB_MASK, limbs_for_bits, neg_inv_limb, neg_inv_u32, pack_limbs_n, pack_u32_limbs,
+    unpack_limbs, unpack_u32_limbs,
 };
+use crate::reference::mont_square_chain_bits;
 use num_bigint::BigUint;
 
 /// What a device offers, or what a kernel needs.
@@ -161,7 +162,7 @@ impl LimbScheme {
         }
     }
 
-    /// The oracle's Montgomery squaring chain at this radix with `limbs` limbs.
+    /// The reference Montgomery squaring chain at this radix with `limbs` limbs.
     pub fn chain(self, n: &BigUint, x0: &BigUint, squarings: u32, limbs: usize) -> BigUint {
         mont_square_chain_bits(n, x0, squarings, self.r_bits(limbs as u32))
     }

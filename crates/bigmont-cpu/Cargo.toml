@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bigmont-oracle = { path = "../bigmont-oracle" }
+# The Gerbicz block constants (`arith::montgomery`) and the shared `primality::Verdict`.
+# Temporary direction: PR 5a merges this crate into megamath.
+megamath = { path = "../megamath" }
 num-bigint = "0.5"
 num-traits = "0.2"
+
+[dev-dependencies]
+# Test ground truth; replaced by megamath-support in the next commit.
+bigmont-oracle = { path = "../bigmont-oracle" }

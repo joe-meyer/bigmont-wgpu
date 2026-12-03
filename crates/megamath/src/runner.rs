@@ -23,11 +23,11 @@
 //! builds the runner from a mutated kernel ([`Runner::new_with_source_async`]) simulate a transient fault
 //! in exactly one of these computations.
 
+use crate::arith::montgomery::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
 use crate::gpu::{Gpu, guarded};
 use crate::kernel::{KernelConfig, Target, Variant};
 use crate::primality::Verdict;
 use crate::scheme::LimbScheme;
-use bigmont_oracle::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
 use num_bigint::BigUint;
 use num_traits::One;
 use web_time::Instant;

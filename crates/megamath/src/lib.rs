@@ -2,6 +2,7 @@
 //! limbs with u64 products where the device has int64; several lanes per number, generated WGSL)
 //! and a reusable base-2 Fermat-test runner built on them.
 //!
+//! - [`arith`]: number representations and the arithmetic on them (the Montgomery host side).
 //! - [`gpu`]: adapter selection and device setup, plus the one-shot squaring-chain harness.
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
@@ -14,12 +15,14 @@
 //! `gpu::run_async` and the rest. Native callers run them with `pollster::block_on`; there are no
 //! blocking twins.
 
+pub mod arith;
 pub mod gpu;
 pub mod kernel;
 mod limb32;
 mod limb32sq;
 pub mod observe;
 pub mod primality;
+mod reference;
 pub mod runner;
 /// Limb schemes (radix-dependent host helpers) and device capabilities.
 pub mod scheme;

@@ -7,10 +7,6 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bigmont-oracle = { path = "../bigmont-oracle" }
-# The self-test's reference verdicts (`validate`). Temporary: PR 4 replaces it with num-bigint's
-# modpow and PR 5a merges bigmont-cpu into this crate (docs/plans/megamath-phase1/README.md).
-bigmont-cpu = { path = "../bigmont-cpu" }
 bytemuck = { version = "1.25.2", features = ["derive"] }
 num-bigint = "0.5"
 num-traits = "0.2"
@@ -26,5 +22,7 @@ wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "60cef2be828e03ba54e2e159
 pollster = "1.0.3"
 
 [dev-dependencies]
+# Test ground truth; replaced by megamath-support in the next commit.
+bigmont-oracle = { path = "../bigmont-oracle" }
 ash = "0.38"
 naga = { version = "30.0.2", features = ["wgsl-in", "spv-out"] }

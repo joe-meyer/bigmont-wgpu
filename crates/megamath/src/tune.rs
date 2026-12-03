@@ -5,13 +5,13 @@
 //! Async (a browser cannot block); native callers block with `pollster::block_on`. Nothing here
 //! prints: progress goes to an [`Observer`].
 
+use crate::arith::montgomery::{LIMB_BITS, limbs_for_bits};
 use crate::gpu::{Batch, Gpu, SquaringKernel};
 use crate::kernel::{KernelConfig, Packing, Squaring, Variant};
 use crate::observe::{Event, Observer};
 use crate::runner::DEFAULT_CAPACITY;
 use crate::scheme::LimbScheme;
 use crate::validate::{self, KnownAnswers};
-use bigmont_oracle::{LIMB_BITS, limbs_for_bits};
 use std::collections::HashMap;
 use std::sync::Mutex;
 

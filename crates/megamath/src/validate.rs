@@ -7,8 +7,8 @@
 
 use crate::gpu::{Batch, Gpu, run_async};
 use crate::kernel::KernelConfig;
+use crate::reference::{XorShift64, fermat_base2, random_odd_modulus};
 use crate::runner::Runner;
-use bigmont_oracle::{XorShift64, random_odd_modulus};
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
 
@@ -54,8 +54,8 @@ impl KnownAnswers {
         let mut ns: Vec<BigUint> = (0..14)
             .map(|_| random_odd_modulus(&mut rng, bits))
             .collect();
-        // Probable primes found here (bigmont_oracle::random_prp is slow at 2,029 bits):
-        // small-prime filter, then the CPU Fermat test.
+        // Probable primes found here, by a small-prime filter and then the reference Fermat test
+        // (`num-bigint`'s `modpow`, which shares no code with the kernels or the CPU backend).
         let primes = small_primes();
         let mut found = 0;
         while found < 3 {
@@ -63,14 +63,14 @@ impl KnownAnswers {
             if primes.iter().any(|&p| (&n % p).is_zero()) {
                 continue;
             }
-            if bigmont_cpu::fermat_base2(&n) {
+            if fermat_base2(&n) {
                 ns.push(n);
                 found += 1;
             }
         }
         let counted = ns.len();
         ns.push((BigUint::one() << bits) - 1u32);
-        let expect = ns.iter().map(bigmont_cpu::fermat_base2).collect();
+        let expect = ns.iter().map(fermat_base2).collect();
         Ok(KnownAnswers {
             bits,
             ns,
@@ -96,7 +96,7 @@ impl KnownAnswers {
 }
 
 /// Checks `cfg` on this adapter against the CPU references: chained Montgomery squarings against
-/// the oracle, then Fermat verdicts for `bits`-bit numbers against `bigmont_cpu::fermat_base2`.
+/// the reference chain, then Fermat verdicts for `bits`-bit numbers against `num-bigint`'s `modpow`.
 /// Errors start with the configuration (`{cfg:?}: ...`). Builds the [`KnownAnswers`] for `bits`;
 /// use [`self_test_with`] to self-test several configurations at one length.
 pub async fn self_test(gpu: &Gpu, cfg: KernelConfig, bits: u32) -> Result<(), String> {

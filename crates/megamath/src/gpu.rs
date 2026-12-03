@@ -1,8 +1,9 @@
 //! wgpu device setup, input batches, and the kernel runner.
 
+use crate::arith::montgomery::LIMBS;
 use crate::kernel::KernelConfig;
+use crate::reference::{XorShift64, random_below, random_odd_modulus};
 use crate::scheme::{Caps, LimbScheme};
-use bigmont_oracle::{LIMBS, XorShift64, random_below, random_odd_modulus};
 use num_bigint::BigUint;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};

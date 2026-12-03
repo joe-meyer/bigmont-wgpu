@@ -1,7 +1,7 @@
 //! Kernel configuration and WGSL generation.
 
+use crate::arith::montgomery::LIMBS;
 use crate::scheme::{Caps, LimbScheme};
-use bigmont_oracle::LIMBS;
 
 const TEMPLATE: &str = include_str!("mont.wgsl");
 
