@@ -4,7 +4,6 @@
 //! adapter matches"; an unnamed one silently picked a different adapter).
 
 mod common;
-use megamath::executor::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Variant};
 
 #[test]
@@ -15,7 +14,7 @@ fn opening_many_devices_keeps_the_same_adapter() {
     let (name, backend) = (first.info.name.clone(), first.info.backend);
     drop(first);
     for i in 1..40 {
-        let gpu = Gpu::new().unwrap_or_else(|e| panic!("open #{i} failed: {e}"));
+        let gpu = common::gpu_from_env().unwrap_or_else(|e| panic!("open #{i} failed: {e}"));
         assert_eq!(
             (gpu.info.name.as_str(), gpu.info.backend),
             (name.as_str(), backend),

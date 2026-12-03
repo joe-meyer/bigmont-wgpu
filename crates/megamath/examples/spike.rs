@@ -19,6 +19,9 @@
 //! Run benchmarks in a single process (this example does). The exit status is nonzero if any
 //! configuration failed validation, was rejected, or failed to benchmark.
 
+#[path = "../tests/common/gpu_env.rs"]
+mod gpu_env;
+
 use megamath::arith::montgomery::{LIMB_MASK, LIMBS, unpack_limbs};
 use megamath::executor::gpu::{Batch, Gpu, Run, run_async};
 use megamath::kernel::{KernelConfig, Variant};
@@ -244,7 +247,7 @@ fn bench(
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--list") {
-        for a in pollster::block_on(Gpu::list_adapters_async()) {
+        for a in pollster::block_on(Gpu::list_adapters_async(gpu_env::instance_backends())) {
             println!("{a}");
         }
         return;
@@ -286,7 +289,7 @@ fn main() {
         Variant::Rolled => "rolled",
         Variant::Unrolled => "unrolled",
     };
-    let gpu = Gpu::new().expect("no usable adapter");
+    let gpu = gpu_env::open().expect("no usable adapter");
     // Each instance needs LIMBS * 4 bytes in each storage buffer; keep the largest buffer bindable.
     let bytes_per_instance = (LIMBS * 4) as u64;
     let bind_limit = (gpu.device.limits().max_storage_buffer_binding_size / bytes_per_instance)

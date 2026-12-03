@@ -54,7 +54,7 @@ fn mersenne(p: u32) -> BigUint {
 /// One device per test (not per check): opening many devices in one process exhausts the Linux
 /// NVIDIA driver's static TLS. `None` after a loud skip.
 fn open() -> Option<Gpu> {
-    match Gpu::new() {
+    match common::gpu_from_env() {
         Ok(g) => {
             eprintln!("adapter: {} ({:?})", g.info.name, g.info.backend);
             Some(g)

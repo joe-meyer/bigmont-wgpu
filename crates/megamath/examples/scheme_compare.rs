@@ -13,6 +13,9 @@
 //! status is nonzero. Schemes the adapter cannot run (see `KernelConfig::requires`) are skipped
 //! with a note.
 
+#[path = "../tests/common/gpu_env.rs"]
+mod gpu_env;
+
 use megamath::executor::gpu::{Batch, Gpu, run_async};
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant, parse_squaring};
 use megamath::scheme::LimbScheme;
@@ -174,7 +177,7 @@ fn main() {
         (Squaring::Symmetric, Packing::Limbs) => format!("{}-bit sym", scheme.name()),
         (Squaring::Symmetric, Packing::Pairs) => format!("{}-bit sym pairs", scheme.name()),
     };
-    let gpu = Gpu::new().expect("no usable adapter");
+    let gpu = gpu_env::open().expect("no usable adapter");
     println!("adapter: {}", gpu.describe());
     println!("driver: {} {}", gpu.info.driver, gpu.info.driver_info);
     println!(

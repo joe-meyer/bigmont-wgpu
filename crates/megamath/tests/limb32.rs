@@ -12,7 +12,7 @@ use num_traits::One;
 /// One device per test (not per check): opening many devices in one process is what exhausts the
 /// Linux NVIDIA driver's static TLS (see the device-loss investigation).
 fn open() -> Option<Gpu> {
-    match Gpu::new() {
+    match common::gpu_from_env() {
         Ok(g) => {
             eprintln!("adapter: {} ({:?})", g.info.name, g.info.backend);
             Some(g)

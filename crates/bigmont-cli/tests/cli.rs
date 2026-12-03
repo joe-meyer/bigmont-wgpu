@@ -1,7 +1,6 @@
 //! Command-line behaviour of the real `bigmont` binary: usage errors, exit codes and the tuning cache.
 
 use bigmont_cli::formats;
-use megamath::executor::gpu::Gpu;
 use megamath_support::{XorShift64, random_odd_modulus};
 use num_bigint::BigUint;
 use std::path::{Path, PathBuf};
@@ -220,7 +219,7 @@ fn an_invalid_limbs_value_is_a_usage_error_naming_the_allowed_values() {
 }
 
 fn has_int64() -> Option<bool> {
-    Gpu::new().ok().map(|g| g.has_int64)
+    bigmont_cli::env::open_gpu().ok().map(|g| g.has_int64)
 }
 
 /// Whether a forced-32 test can run here; skips loudly (an error unless BIGMONT_ALLOW_SKIP=1) when not.

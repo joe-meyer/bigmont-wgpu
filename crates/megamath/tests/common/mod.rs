@@ -1,7 +1,10 @@
 #![allow(dead_code)]
 pub mod faults;
 // Shared with bigmont-cli's tests, which include this same file.
+mod gpu_env;
 mod skip_log;
+#[allow(unused_imports)]
+pub use gpu_env::open as gpu_from_env;
 use megamath::executor::gpu::Gpu;
 use megamath::kernel::KernelConfig;
 use skip_log::log_skip;
@@ -24,7 +27,7 @@ pub fn skip(msg: String) {
 
 /// The selected adapter, or `None` after a loud skip when it cannot run `cfg`.
 pub fn open_gpu(cfg: KernelConfig) -> Option<Gpu> {
-    let gpu = match Gpu::new() {
+    let gpu = match gpu_env::open() {
         Ok(g) => g,
         Err(e) => {
             skip(format!("{cfg:?}: no adapter: {e}"));

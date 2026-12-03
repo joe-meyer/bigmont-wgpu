@@ -47,7 +47,7 @@ fn skip_unless(ok: bool, why: &str) -> bool {
 }
 
 fn gpu() -> Option<Gpu> {
-    match Gpu::new() {
+    match bigmont_cli::env::open_gpu() {
         Ok(g) => Some(g),
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));

@@ -14,12 +14,15 @@
 //!
 //! A clean run exits 0; the interesting outcomes are a hang, a crash at exit, or a device-lost error.
 
+#[path = "../tests/common/gpu_env.rs"]
+mod gpu_env;
+
 use megamath::executor::gpu::{Batch, Gpu, run_async};
 use megamath::kernel::{KernelConfig, Variant};
 
 fn make_gpu(vkonly: bool) -> Gpu {
     if !vkonly {
-        return Gpu::new().expect("gpu");
+        return gpu_env::open().expect("gpu");
     }
     pollster::block_on(async {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {

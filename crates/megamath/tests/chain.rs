@@ -1,6 +1,6 @@
 mod common;
 use megamath::arith::montgomery::{LIMB_MASK, LIMBS, unpack_limbs};
-use megamath::executor::gpu::{Batch, Gpu, Kernel, Mode, run_async};
+use megamath::executor::gpu::{Batch, Kernel, Mode, run_async};
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
 use megamath_support::*;
 use num_bigint::BigUint;
@@ -215,7 +215,7 @@ fn a_compiled_kernel_refuses_another_device() {
     };
     let kernel =
         pollster::block_on(Kernel::compile_async(&gpu, cfg, Mode::Squaring)).expect("compile");
-    let other = match Gpu::new() {
+    let other = match common::gpu_from_env() {
         Ok(g) => g,
         Err(e) => {
             common::skip(format!("a second device on the adapter: {e}"));

@@ -1039,7 +1039,7 @@ mod tests {
     fn a_retargeted_kernel_is_self_tested_once_and_a_failure_is_remembered() {
         use megamath::kernel::Variant;
         use megamath::scheme::LimbScheme;
-        let gpu = match Gpu::new() {
+        let gpu = match crate::env::open_gpu() {
             Ok(g) => g,
             Err(e) => {
                 common::record_skip(&format!("no adapter: {e}"));

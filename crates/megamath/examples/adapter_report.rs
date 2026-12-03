@@ -5,18 +5,21 @@
 //!   cargo run -p megamath --example adapter_report
 //!   BIGMONT_ADAPTER=llvmpipe BIGMONT_BACKEND=Vulkan cargo run -p megamath --example adapter_report
 
+#[path = "../tests/common/gpu_env.rs"]
+mod gpu_env;
+
 use megamath::executor::gpu::Gpu;
 
 fn main() {
     println!("adapters wgpu can see:");
-    let adapters = pollster::block_on(Gpu::list_adapters_async());
+    let adapters = pollster::block_on(Gpu::list_adapters_async(gpu_env::instance_backends()));
     if adapters.is_empty() {
         println!("  none");
     }
     for a in adapters {
         println!("  {a}");
     }
-    match Gpu::new() {
+    match gpu_env::open() {
         Ok(g) => {
             println!("selected: {}", g.describe());
             println!(

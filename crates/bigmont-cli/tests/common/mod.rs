@@ -7,8 +7,6 @@
 //! default and fail; `BIGMONT_ALLOW_SKIP=1` turns that into a loud skip.
 #![allow(dead_code)] // each test crate uses a different subset
 
-use megamath::executor::gpu::Gpu;
-
 // The one copy of the skip-log writer, shared with megamath's tests.
 #[path = "../../../megamath/tests/common/skip_log.rs"]
 mod skip_log;
@@ -21,7 +19,7 @@ pub fn allow_skip() -> bool {
 /// Whether the engine's GPU backend can run here. Returns `false` (the caller should return) when it
 /// cannot and `BIGMONT_ALLOW_SKIP=1` is set; fails the test when it cannot and the variable is unset.
 pub fn usable_gpu() -> bool {
-    match Gpu::new() {
+    match bigmont_cli::env::open_gpu() {
         Ok(g) if g.has_subgroups => true,
         Ok(_) => skip("the adapter lacks subgroup support, so no tuned kernel can run"),
         Err(e) => skip(&format!("no adapter: {e}")),

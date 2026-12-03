@@ -36,7 +36,6 @@ fn the_default_capacity_is_the_engines_batch_size() {
     assert_eq!(megamath::executor::gpu::runner::DEFAULT_CAPACITY, 16384);
 }
 
-use megamath::executor::gpu::Gpu;
 use megamath::tune::{self, Cache, MemoryCache, SchemeChoice::Auto};
 
 #[test]
@@ -72,7 +71,7 @@ fn cache_lookup_resolves_a_value_to_one_of_the_candidates_only() {
 
 #[test]
 fn autotune_reports_timings_and_serves_the_second_call_from_a_memory_cache() {
-    let gpu = match Gpu::new() {
+    let gpu = match common::gpu_from_env() {
         Ok(g) => g,
         Err(e) => {
             common::skip(format!("no adapter: {e}"));
@@ -144,7 +143,7 @@ fn autotune_reports_timings_and_serves_the_second_call_from_a_memory_cache() {
 fn autotune_compiles_each_kernel_once_and_the_winners_runner_reuses_it() {
     use megamath::executor::gpu::Mode;
     use megamath::executor::gpu::runner::Runner;
-    let gpu = match Gpu::new() {
+    let gpu = match common::gpu_from_env() {
         Ok(g) => g,
         Err(e) => {
             common::skip(format!("no adapter: {e}"));

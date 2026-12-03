@@ -29,7 +29,7 @@ use bigmont_cli::canary;
 use bigmont_cli::early_exit::{run_waves, schedule};
 use bigmont_cli::engine::{Backend, Engine, EngineReport, Options};
 use bigmont_cli::formats;
-use megamath::executor::gpu::{AdapterSelector, Gpu};
+use megamath::executor::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Packing, Squaring};
 use megamath::tune;
 use megamath::validate;
@@ -104,7 +104,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut a = Args {
         positional: Vec::new(),
         opts: Options {
-            selector: AdapterSelector::from_env(),
+            selector: bigmont_cli::env::selector_from_env(),
+            poll_timeout: bigmont_cli::env::poll_timeout_from_env(),
             ..Options::default()
         },
         bits: 2029,

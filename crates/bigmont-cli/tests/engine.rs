@@ -381,7 +381,7 @@ fn run_with_scheme(
     if !common::usable_gpu() {
         return None;
     }
-    let gpu = match megamath::executor::gpu::Gpu::new() {
+    let gpu = match bigmont_cli::env::open_gpu() {
         Ok(g) => g,
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));
@@ -561,11 +561,10 @@ fn a_retargeted_32_bit_kernel_that_is_smaller_than_the_self_tested_one_gives_ora
     // What the engine does after tuning, with the shape fixed to the two tpis whose limb count shrinks
     // (so it does not depend on which 32-bit shape wins the timing): self-test at the class
     // representative, then run the retargeted kernel on 252-bit numbers.
-    use megamath::executor::gpu::Gpu;
     use megamath::executor::gpu::runner::Runner;
     use megamath::kernel::{KernelConfig, Variant};
     use megamath::scheme::LimbScheme::Limb32;
-    let gpu = match Gpu::new() {
+    let gpu = match bigmont_cli::env::open_gpu() {
         Ok(g) => g,
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));

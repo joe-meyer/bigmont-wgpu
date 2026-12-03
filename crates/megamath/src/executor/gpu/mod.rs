@@ -15,7 +15,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use web_time::Instant;
 
@@ -36,21 +36,14 @@ pub struct AdapterSelector {
     /// Index among the non-CPU adapters (after the name/backend filters), in `enumerate_adapters`
     /// order: what a `--device N` flag selects.
     pub index: Option<usize>,
-}
-
-impl AdapterSelector {
-    /// `BIGMONT_ADAPTER` and `BIGMONT_BACKEND`.
-    pub fn from_env() -> AdapterSelector {
-        AdapterSelector {
-            name: std::env::var("BIGMONT_ADAPTER").ok(),
-            backend: std::env::var("BIGMONT_BACKEND").ok(),
-            index: None,
-        }
-    }
+    /// The backends the process's wgpu instance initialises; `None` is [`DEFAULT_INSTANCE_BACKENDS`].
+    /// One instance is kept per distinct set (see `shared_instance`), so opening with another set
+    /// makes another instance. A browser takes the default only.
+    pub instance_backends: Option<wgpu::Backends>,
 }
 
 /// The longest one GPU wait ([`Gpu::wait`]) may take before it counts as a hang, unless
-/// `BIGMONT_POLL_TIMEOUT_MS` says otherwise. Our dispatches are kept short (the Fermat runner aims
+/// [`Gpu::set_poll_timeout`] says otherwise. Our dispatches are kept short (the Fermat runner aims
 /// at about 0.1 s per dispatch), so 30 s is far beyond any healthy wait.
 pub const DEFAULT_POLL_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -64,20 +57,6 @@ const READBACK_GUARD: Duration = Duration::from_secs(1);
 
 /// At most this many uncaptured error messages are kept per device.
 const MAX_RECORDED_ERRORS: usize = 16;
-
-/// Parses a `BIGMONT_POLL_TIMEOUT_MS` value: a positive number of milliseconds. Anything else
-/// (unset, empty, zero, not a number) gives [`DEFAULT_POLL_TIMEOUT`].
-pub fn parse_poll_timeout_ms(value: Option<&str>) -> Duration {
-    value
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .filter(|&ms| ms > 0)
-        .map_or(DEFAULT_POLL_TIMEOUT, Duration::from_millis)
-}
-
-/// The poll timeout new `Gpu`s get: `BIGMONT_POLL_TIMEOUT_MS`, else [`DEFAULT_POLL_TIMEOUT`].
-pub fn poll_timeout_from_env() -> Duration {
-    parse_poll_timeout_ms(std::env::var("BIGMONT_POLL_TIMEOUT_MS").ok().as_deref())
-}
 
 /// Whether an error message from this crate describes a device-level failure (a lost device, a
 /// GPU wait that timed out, or an uncaptured wgpu error) rather than an ordinary rejection of one
@@ -229,7 +208,7 @@ pub struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     /// The longest one [`Gpu::wait`] may take; a longer wait is an `Err` and poisons the `Gpu`.
-    /// Defaults to [`poll_timeout_from_env`]. Tests set tiny values to force a timeout.
+    /// Defaults to [`DEFAULT_POLL_TIMEOUT`]. Tests set tiny values to force a timeout.
     pub poll_timeout: Duration,
     health: Arc<Health>,
     /// The kernels compiled on this device (see [`Gpu::kernel_async`]).
@@ -247,7 +226,7 @@ impl Drop for Gpu {
     }
 }
 
-/// Parses a `BIGMONT_INSTANCE_BACKENDS` value: a comma list of `vulkan`, `dx12`, `metal`, `gl`,
+/// Parses a comma list of `vulkan`, `dx12`, `metal`, `gl`,
 /// `primary` (Vulkan, Dx12 and Metal) and `all` (every backend, GL included).
 pub fn parse_instance_backends(list: &str) -> Result<wgpu::Backends, String> {
     let mut backends = wgpu::Backends::empty();
@@ -276,8 +255,8 @@ pub fn parse_instance_backends(list: &str) -> Result<wgpu::Backends, String> {
     Ok(backends)
 }
 
-/// The backends the wgpu instance initialises: `Backends::PRIMARY` (Vulkan, Dx12, Metal) unless
-/// `BIGMONT_INSTANCE_BACKENDS` says otherwise.
+/// The backends the wgpu instance initialises unless [`AdapterSelector::instance_backends`] says
+/// otherwise: `Backends::PRIMARY` (Vulkan, Dx12, Metal).
 ///
 /// GL is left out on purpose. Our kernels need subgroup operations, which the GL backend does not
 /// offer, so it can never run them; and initialising it (EGL on Linux, WGL on Windows) alongside
@@ -285,24 +264,17 @@ pub fn parse_instance_backends(list: &str) -> Result<wgpu::Backends, String> {
 /// backends, 0 of 60 with Vulkan only and 0 of 60 with Vulkan + Dx12) and was associated with
 /// NVIDIA Xid 32 device losses on Linux (8 of 160 runs with all backends, 1 of 160 with Vulkan
 /// only). See docs/results/2026-11-24-device-loss-investigation.md.
-pub fn instance_backends() -> wgpu::Backends {
-    match std::env::var("BIGMONT_INSTANCE_BACKENDS") {
-        Ok(list) if !list.trim().is_empty() => parse_instance_backends(&list).unwrap_or_else(|e| {
-            eprintln!("bigmont: ignoring BIGMONT_INSTANCE_BACKENDS ({e}); using the default");
-            wgpu::Backends::PRIMARY
-        }),
-        _ => wgpu::Backends::PRIMARY,
-    }
-}
+pub const DEFAULT_INSTANCE_BACKENDS: wgpu::Backends = wgpu::Backends::PRIMARY;
 
-fn make_instance() -> wgpu::Instance {
+fn make_instance(backends: wgpu::Backends) -> wgpu::Instance {
     wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: instance_backends(),
+        backends,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     })
 }
 
-/// The one wgpu `Instance` of this process, created on first use and kept alive.
+/// The wgpu `Instance` of this process for `backends`, created on first use and kept alive (one per
+/// distinct set of backends, which in practice is one).
 ///
 /// Why not one `Instance` per `Gpu::open`: each new Instance makes the Vulkan loader `dlopen` the
 /// NVIDIA driver library and dropping it `dlclose`s it again. On Linux glibc cannot give back the
@@ -313,9 +285,16 @@ fn make_instance() -> wgpu::Instance {
 /// the 11th fails; with `GLIBC_TUNABLES=glibc.rtld.optional_static_tls=65536` 40 of 40 succeed.
 /// Sharing one Instance loads the driver once. See
 /// docs/results/2026-11-24-device-loss-investigation.md.
-fn shared_instance() -> wgpu::Instance {
-    static INSTANCE: OnceLock<wgpu::Instance> = OnceLock::new();
-    INSTANCE.get_or_init(make_instance).clone()
+fn shared_instance(backends: Option<wgpu::Backends>) -> wgpu::Instance {
+    static INSTANCES: Mutex<Vec<(wgpu::Backends, wgpu::Instance)>> = Mutex::new(Vec::new());
+    let backends = backends.unwrap_or(DEFAULT_INSTANCE_BACKENDS);
+    let mut instances = lock(&INSTANCES);
+    if let Some((_, instance)) = instances.iter().find(|(b, _)| *b == backends) {
+        return instance.clone();
+    }
+    let instance = make_instance(backends);
+    instances.push((backends, instance.clone()));
+    instance
 }
 
 fn describe(info: &wgpu::AdapterInfo) -> String {
@@ -326,14 +305,6 @@ fn describe(info: &wgpu::AdapterInfo) -> String {
 }
 
 impl Gpu {
-    /// Opens the adapter named by env `BIGMONT_ADAPTER` (substring of the adapter name) and
-    /// `BIGMONT_BACKEND` (substring of the backend name, e.g. "Vulkan", "Dx12"); otherwise the
-    /// high-performance default. Requests `Features::SUBGROUP` when the adapter has it.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn new() -> Result<Gpu, String> {
-        Gpu::open(&AdapterSelector::from_env())
-    }
-
     /// Opens the adapter chosen by `selector` (see [`AdapterSelector`]); the high-performance
     /// default when the selector is empty. Requests `Features::SUBGROUP` when the adapter has it.
     /// Blocks; not available in a browser (use [`Gpu::open_async`]). Opens are serialised.
@@ -349,7 +320,7 @@ impl Gpu {
     /// In a browser the adapter is the one the page's WebGPU gives out (the `selector` must be
     /// empty: a page cannot enumerate adapters), and it needs a browser with WebGPU.
     pub async fn open_async(selector: &AdapterSelector) -> Result<Gpu, String> {
-        let instance = shared_instance();
+        let instance = shared_instance(selector.instance_backends);
         let adapter = Gpu::select_adapter(&instance, selector).await?;
         let info = adapter.get_info();
         let has_subgroups = adapter.features().contains(wgpu::Features::SUBGROUP);
@@ -438,7 +409,7 @@ impl Gpu {
 
     /// Wraps an already created device: installs the device-lost callback and the uncaptured-error
     /// handler (both record into this `Gpu`'s health state instead of panicking) and sets the poll
-    /// timeout from the environment. `Gpu::open` uses this; diagnostics that build their own device
+    /// timeout to [`DEFAULT_POLL_TIMEOUT`]. `Gpu::open` uses this; diagnostics that build their own device
     /// should too. (A device has one lost callback and one handler: wrapping the same device twice
     /// moves both to the newest `Gpu`.)
     pub fn from_parts(
@@ -471,7 +442,7 @@ impl Gpu {
             has_int64,
             device,
             queue,
-            poll_timeout: poll_timeout_from_env(),
+            poll_timeout: DEFAULT_POLL_TIMEOUT,
             health,
             kernels: KernelCache::default(),
         }
@@ -603,7 +574,7 @@ impl Gpu {
             Ok(Ok(Ok(_status))) => {}
             Ok(Ok(Err(wgpu::PollError::Timeout))) => {
                 let why = format!(
-                    "GPU wait timed out after {ms:.3} ms (BIGMONT_POLL_TIMEOUT_MS); the device may never finish its work"
+                    "GPU wait timed out after {ms:.3} ms (the GPU poll timeout); the device may never finish its work"
                 );
                 self.health.poison(why.clone());
                 return Err(why);
@@ -724,8 +695,8 @@ impl Gpu {
 
     /// One line per adapter wgpu can enumerate (name, backend, driver, subgroup support).
     #[cfg(not(target_arch = "wasm32"))]
-    pub async fn list_adapters_async() -> Vec<String> {
-        let instance = shared_instance();
+    pub async fn list_adapters_async(instance_backends: Option<wgpu::Backends>) -> Vec<String> {
+        let instance = shared_instance(instance_backends);
         instance
             .enumerate_adapters(wgpu::Backends::all())
             .await
@@ -1197,23 +1168,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_poll_timeouts() {
-        assert_eq!(parse_poll_timeout_ms(None), DEFAULT_POLL_TIMEOUT);
-        assert_eq!(
-            parse_poll_timeout_ms(Some("250")),
-            Duration::from_millis(250)
-        );
-        assert_eq!(parse_poll_timeout_ms(Some(" 1 ")), Duration::from_millis(1));
-        for bad in ["", "0", "-5", "1.5", "soon"] {
-            assert_eq!(
-                parse_poll_timeout_ms(Some(bad)),
-                DEFAULT_POLL_TIMEOUT,
-                "{bad:?}"
-            );
-        }
-    }
-
-    #[test]
     fn classifies_device_level_errors() {
         assert!(is_device_error("device lost: Destroyed"));
         assert!(is_device_error(
@@ -1306,10 +1260,7 @@ mod tests {
 
     #[test]
     fn the_default_leaves_gl_out() {
-        // The env var is not set by the test harness; the default must be PRIMARY, which has no GL.
-        if std::env::var_os("BIGMONT_INSTANCE_BACKENDS").is_none() {
-            assert_eq!(instance_backends(), wgpu::Backends::PRIMARY);
-            assert!(!instance_backends().contains(wgpu::Backends::GL));
-        }
+        assert_eq!(DEFAULT_INSTANCE_BACKENDS, wgpu::Backends::PRIMARY);
+        assert!(!DEFAULT_INSTANCE_BACKENDS.contains(wgpu::Backends::GL));
     }
 }

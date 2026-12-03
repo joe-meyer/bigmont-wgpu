@@ -21,7 +21,7 @@ const NB: u32 = 7;
 const TAIL_START: u32 = NB * GEC_BLOCK;
 
 fn open() -> Option<Gpu> {
-    match Gpu::new() {
+    match common::gpu_from_env() {
         Ok(g) => Some(g),
         Err(e) => {
             common::skip(format!("gec: no adapter: {e}"));

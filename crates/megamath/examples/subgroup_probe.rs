@@ -4,7 +4,8 @@
 //!
 //!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example subgroup_probe
 
-use megamath::executor::gpu::Gpu;
+#[path = "../tests/common/gpu_env.rs"]
+mod gpu_env;
 
 const SRC: &str = "
 @group(0) @binding(0) var<storage, read_write> out: array<u32>;
@@ -16,7 +17,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(subgroup_size) s
 ";
 
 fn main() {
-    let gpu = Gpu::new().expect("no usable adapter");
+    let gpu = gpu_env::open().expect("no usable adapter");
     println!("adapter: {}", gpu.describe());
     if !gpu.has_subgroups {
         println!("no subgroup feature");
