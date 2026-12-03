@@ -74,7 +74,7 @@ pub struct Options {
     /// Runs every Fermat test under the Gerbicz error check: GPU buckets through
     /// `Runner::fermat_checked_async`, CPU buckets (`Backend::Cpu`, buckets smaller than `min_gpu_batch`,
     /// and buckets answered on the CPU after a GPU error or a device that could not be recovered)
-    /// and the CPU re-checks of GPU verdicts through `bigmont_cpu::fermat_batch_gec`. A candidate
+    /// and the CPU re-checks of GPU verdicts through `megamath::executor::cpu::fermat_batch_gec`. A candidate
     /// whose computation fails the check gets verdict 2 instead of a verdict, is counted in
     /// `EngineReport::gec_alarms` and stays 2 (the caller retests or arbitrates it). A GPU alarm is
     /// not re-checked on the CPU; a CPU re-check that alarms turns the candidate into 2 too, since
@@ -157,20 +157,14 @@ pub struct EngineReport {
 }
 
 /// CPU verdicts for `nums` on `threads` threads (0 = all cores): with `gec` from the checked batch
-/// `bigmont_cpu::fermat_batch_gec` (an alarm is `Verdict::Retest`), adding the candidates it tested to
-/// `checked`; otherwise from the plain `bigmont_cpu::fermat_batch`, which never alarms.
+/// `megamath::executor::cpu::fermat_batch_gec` (an alarm is `Verdict::Retest`), adding the candidates it tested to
+/// `checked`; otherwise from the plain `megamath::executor::cpu::fermat_batch`, which never alarms.
 fn cpu_verdicts(gec: bool, threads: usize, nums: &[BigUint], checked: &mut u64) -> Vec<Verdict> {
     if gec {
         *checked += nums.len() as u64;
-        bigmont_cpu::fermat_batch_gec(nums, threads)
-            .into_iter()
-            .map(Verdict::from)
-            .collect()
+        megamath::executor::cpu::fermat_batch_gec(nums, threads)
     } else {
-        bigmont_cpu::fermat_batch(nums, threads)
-            .into_iter()
-            .map(Verdict::from_prp)
-            .collect()
+        megamath::executor::cpu::fermat_batch(nums, threads)
     }
 }
 
@@ -679,7 +673,7 @@ impl Engine {
     }
 }
 
-/// [`integrity_pass`] with the real CPU as the re-check: `bigmont_cpu`'s checked batch with
+/// [`integrity_pass`] with the real CPU as the re-check: `megamath::executor::cpu`'s checked batch with
 /// `opts.gec` (counted in `report.rechecks_checked`), the plain one otherwise, on `opts.threads`.
 fn cpu_integrity_pass(
     bits: u32,

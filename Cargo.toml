@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/megamath", "crates/megamath-support", "crates/bigmont-cpu", "crates/bigmont-cli", "crates/bigmont-wasm"]
+members = ["crates/megamath", "crates/megamath-support", "crates/bigmont-cli", "crates/bigmont-wasm"]
 
 [workspace.package]
 edition = "2024"

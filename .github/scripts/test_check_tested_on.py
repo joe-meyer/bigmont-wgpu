@@ -11,7 +11,7 @@ PLACEHOLDER = "<GPU model, driver, OS / backend>"
 HERE = os.path.dirname(os.path.abspath(__file__))
 OTHER_SECTIONS = "## What and why\n\nwhy\n\n## Checklist\n\n- [ ] x\n\n## AI assistance\n\n- [ ] y\n"
 
-SRC = ["crates/bigmont-cpu/src/lib.rs"]  # behaviour-affecting, does not run in a browser tooling-wise
+SRC = ["crates/bigmont-cli/src/engine.rs"]  # behaviour-affecting, does not run in a browser tooling-wise
 CORE = ["crates/megamath/src/runner.rs"]  # behaviour-affecting and reaches a browser
 DOCS = ["README.md"]
 
@@ -121,7 +121,7 @@ class NotApplicable(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(len(warnings), 1)
         self.assertIn("scrutinize", warnings[0])
-        self.assertIn("crates/bigmont-cpu/src/lib.rs", warnings[0])
+        self.assertIn("crates/bigmont-cli/src/engine.rs", warnings[0])
 
     def test_nothing_tested_and_not_all_na_on_a_behaviour_change_is_an_error(self):
         errors, _ = validate(blocks({}), SRC)

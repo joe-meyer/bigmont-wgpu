@@ -264,7 +264,7 @@ fn limbs_32_runs_a_candidate_file_and_writes_the_expected_verdicts() {
     let want: Vec<u8> = file
         .numbers
         .iter()
-        .map(|n| u8::from(bigmont_cpu::fermat_base2(n)))
+        .map(|n| u8::from(megamath::ntheory::modexp::fermat_base2(n)))
         .collect();
     assert_eq!(got, want);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -364,7 +364,7 @@ fn build_with(spec: &[(u32, &[u32])], seed: u64, bits_of: impl Fn(u32) -> u32) -
             let want_prime = primes.contains(&p);
             let n = loop {
                 let n = random_odd_modulus(&mut rng, bits);
-                if bigmont_cpu::fermat_base2(&n) == want_prime {
+                if megamath::ntheory::modexp::fermat_base2(&n) == want_prime {
                     break n;
                 }
             };
@@ -373,7 +373,7 @@ fn build_with(spec: &[(u32, &[u32])], seed: u64, bits_of: impl Fn(u32) -> u32) -
     }
     let plain = ns
         .iter()
-        .map(|n| u8::from(bigmont_cpu::fermat_base2(n)))
+        .map(|n| u8::from(megamath::ntheory::modexp::fermat_base2(n)))
         .collect();
     Data { ns, sizes, plain }
 }

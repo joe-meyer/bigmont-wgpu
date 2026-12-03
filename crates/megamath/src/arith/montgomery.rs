@@ -8,6 +8,8 @@
 
 use num_bigint::BigUint;
 
+pub mod cpu;
+
 pub const LIMB_BITS: u32 = 13;
 pub const LIMB_MASK: u32 = (1 << LIMB_BITS) - 1;
 

@@ -190,7 +190,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p bigmont-cpu -p megamath -p bigmont-wasm --target wasm32-unknown-unknown --locked
+      - run: cargo check -p megamath -p bigmont-wasm --target wasm32-unknown-unknown --locked
 
   docs:
     runs-on: ubuntu-latest

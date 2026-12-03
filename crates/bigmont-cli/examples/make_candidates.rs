@@ -39,7 +39,8 @@ fn main() {
     let mut found = 0;
     while found < 3 {
         let n = random_odd_modulus(&mut rng, bits);
-        if small.iter().any(|&p| (&n % p).is_zero()) || !bigmont_cpu::fermat_base2(&n) {
+        if small.iter().any(|&p| (&n % p).is_zero()) || !megamath::ntheory::modexp::fermat_base2(&n)
+        {
             continue;
         }
         numbers.push(n);

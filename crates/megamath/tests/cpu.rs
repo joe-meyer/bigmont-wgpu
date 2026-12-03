@@ -27,7 +27,7 @@ fn matches_the_oracle_on_small_and_edge_values() {
     ] {
         let n = BigUint::from(v);
         assert_eq!(
-            bigmont_cpu::fermat_base2(&n),
+            megamath::ntheory::modexp::fermat_base2(&n),
             megamath_support::fermat_base2(&n),
             "n = {v}"
         );
@@ -41,7 +41,7 @@ fn every_odd_number_below_8192_matches_the_oracle() {
     for v in (3u32..8192).step_by(2) {
         let n = BigUint::from(v);
         assert_eq!(
-            bigmont_cpu::fermat_base2(&n),
+            megamath::ntheory::modexp::fermat_base2(&n),
             megamath_support::fermat_base2(&n),
             "n = {v}"
         );
@@ -53,7 +53,7 @@ fn every_odd_number_below_8192_matches_the_oracle() {
             (BigUint::one() << k) + 1u32,
         ] {
             assert_eq!(
-                bigmont_cpu::fermat_base2(&n),
+                megamath::ntheory::modexp::fermat_base2(&n),
                 megamath_support::fermat_base2(&n),
                 "n = {n}"
             );
@@ -78,9 +78,13 @@ fn mersenne_numbers() {
         (2030, false), // composite exponent: 2^k-1 with k=2030 fails base-2 Fermat
     ] {
         let n = mersenne(p);
-        assert_eq!(bigmont_cpu::fermat_base2(&n), passes, "2^{p}-1");
         assert_eq!(
-            bigmont_cpu::fermat_base2(&n),
+            megamath::ntheory::modexp::fermat_base2(&n),
+            passes,
+            "2^{p}-1"
+        );
+        assert_eq!(
+            megamath::ntheory::modexp::fermat_base2(&n),
             megamath_support::fermat_base2(&n),
             "oracle 2^{p}-1"
         );
@@ -94,13 +98,16 @@ fn random_numbers_at_many_sizes() {
         for _ in 0..6 {
             let n = random_odd_modulus(&mut rng, bits);
             assert_eq!(
-                bigmont_cpu::fermat_base2(&n),
+                megamath::ntheory::modexp::fermat_base2(&n),
                 megamath_support::fermat_base2(&n),
                 "{bits} bits"
             );
         }
         let p = random_prp(&mut rng, bits.max(40));
-        assert!(bigmont_cpu::fermat_base2(&p), "random PRP at {bits} bits");
+        assert!(
+            megamath::ntheory::modexp::fermat_base2(&p),
+            "random PRP at {bits} bits"
+        );
     }
 }
 
@@ -110,10 +117,13 @@ fn batch_preserves_order_for_any_thread_count() {
     let mut ns: Vec<BigUint> = (0..30).map(|_| random_odd_modulus(&mut rng, 600)).collect();
     ns.insert(7, random_prp(&mut rng, 600));
     ns.insert(20, random_prp(&mut rng, 600));
-    let want: Vec<bool> = ns.iter().map(megamath_support::fermat_base2).collect();
+    let want: Vec<Verdict> = ns
+        .iter()
+        .map(|n| Verdict::from_prp(megamath_support::fermat_base2(n)))
+        .collect();
     for threads in [0usize, 1, 3, 64] {
         assert_eq!(
-            bigmont_cpu::fermat_batch(&ns, threads),
+            megamath::executor::cpu::fermat_batch(&ns, threads),
             want,
             "threads {threads}"
         );
@@ -122,17 +132,18 @@ fn batch_preserves_order_for_any_thread_count() {
 
 // ---- the Gerbicz-checked ladder (`fermat_base2_gec`) ----
 
-use bigmont_cpu::{
-    Checked, Mont, MontOps, fermat_base2_gec, fermat_base2_gec_with, fermat_batch_gec,
-};
 use megamath::arith::montgomery::GEC_BLOCK;
+use megamath::arith::montgomery::cpu::{Mont, MontOps};
+use megamath::executor::cpu::fermat_batch_gec;
+use megamath::ntheory::modexp::{fermat_base2_gec, fermat_base2_gec_with};
+use megamath::primality::Verdict;
 use std::cell::Cell;
 
-fn plain(n: &BigUint) -> Checked {
-    if bigmont_cpu::fermat_base2(n) {
-        Checked::Prp
+fn plain(n: &BigUint) -> Verdict {
+    if megamath::ntheory::modexp::fermat_base2(n) {
+        Verdict::ProbablePrime
     } else {
-        Checked::Composite
+        Verdict::Composite
     }
 }
 
@@ -146,7 +157,11 @@ fn a_clean_checked_run_equals_the_plain_run_at_every_size() {
             assert_eq!(fermat_base2_gec(n), plain(n), "{bits} bits: n = {n}");
         }
         let prp = ns.last().unwrap();
-        assert_eq!(fermat_base2_gec(prp), Checked::Prp, "{bits}-bit PRP");
+        assert_eq!(
+            fermat_base2_gec(prp),
+            Verdict::ProbablePrime,
+            "{bits}-bit PRP"
+        );
     }
     // Every odd number below 4096 (no full block below 42 bits: the whole run is the tail), and
     // edges where the last block ends exactly at the last iteration (41, 81, 121 bits).
@@ -164,16 +179,16 @@ fn a_clean_checked_run_equals_the_plain_run_at_every_size() {
 #[test]
 fn degenerate_inputs_follow_the_plain_rules() {
     for (v, want) in [
-        (0u32, Checked::Composite),
-        (1, Checked::Composite),
-        (2, Checked::Prp),
-        (4, Checked::Composite),
-        (100, Checked::Composite),
+        (0u32, Verdict::Composite),
+        (1, Verdict::Composite),
+        (2, Verdict::ProbablePrime),
+        (4, Verdict::Composite),
+        (100, Verdict::Composite),
     ] {
         assert_eq!(fermat_base2_gec(&BigUint::from(v)), want, "n = {v}");
     }
     let even = (BigUint::one() << 1019u32) + 2u32;
-    assert_eq!(fermat_base2_gec(&even), Checked::Composite);
+    assert_eq!(fermat_base2_gec(&even), Verdict::Composite);
 }
 
 #[test]
@@ -183,8 +198,8 @@ fn the_checked_batch_preserves_order_for_any_thread_count() {
     ns.insert(7, random_prp(&mut rng, 600));
     ns.insert(20, random_prp(&mut rng, 600));
     ns.extend([0u32, 1, 2, 3, 4].map(BigUint::from));
-    let want: Vec<Checked> = ns.iter().map(fermat_base2_gec).collect();
-    assert!(want.contains(&Checked::Prp));
+    let want: Vec<Verdict> = ns.iter().map(fermat_base2_gec).collect();
+    assert!(want.contains(&Verdict::ProbablePrime));
     assert_eq!(
         want,
         ns.iter().map(plain).collect::<Vec<_>>(),
@@ -239,7 +254,7 @@ impl MontOps for Faulty<'_> {
 }
 
 /// The checked run of `n` with a fault at operation `fault_at`, and how many operations it ran.
-fn faulty_run(n: &BigUint, fault_at: u64) -> (Checked, u64) {
+fn faulty_run(n: &BigUint, fault_at: u64) -> (Verdict, u64) {
     let ops = Cell::new(0);
     let got = fermat_base2_gec_with(n, |m| Faulty {
         inner: m,
@@ -346,7 +361,7 @@ fn a_fault_in_any_phase_alarms_and_a_fault_past_the_end_does_not() {
         ] {
             assert_eq!(
                 faulty_run(n, k).0,
-                Checked::Alarm,
+                Verdict::Retest,
                 "{}-bit n, fault at op {k} ({what})",
                 n.bits()
             );
@@ -376,7 +391,7 @@ fn every_single_fault_alarms_on_small_candidates_including_probable_primes() {
             for k in 0..total {
                 assert_eq!(
                     faulty_run(&n, k).0,
-                    Checked::Alarm,
+                    Verdict::Retest,
                     "{bits}-bit n = {n}, fault at op {k} of {total}"
                 );
             }
@@ -537,16 +552,19 @@ fn verdicts_match_the_oracle_at_the_sizes_the_kernel_unrolls_over() {
         for _ in 0..5 {
             let n = random_odd_modulus(&mut rng, bits);
             assert_eq!(
-                bigmont_cpu::fermat_base2(&n),
+                megamath::ntheory::modexp::fermat_base2(&n),
                 megamath_support::fermat_base2(&n),
                 "{bits} bits"
             );
         }
         let p = random_prp(&mut rng, bits.max(40));
-        assert!(bigmont_cpu::fermat_base2(&p), "random PRP at {bits} bits");
+        assert!(
+            megamath::ntheory::modexp::fermat_base2(&p),
+            "random PRP at {bits} bits"
+        );
         assert_eq!(
             fermat_base2_gec(&p),
-            Checked::Prp,
+            Verdict::ProbablePrime,
             "checked PRP at {bits} bits"
         );
     }

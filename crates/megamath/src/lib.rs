@@ -3,8 +3,10 @@
 //! and a reusable base-2 Fermat-test runner built on them.
 //!
 //! - [`arith`]: number representations and the arithmetic on them (the Montgomery host side).
+//! - [`executor`]: where work runs (today the CPU executor; the GPU side moves here next).
 //! - [`gpu`]: adapter selection and device setup, plus the one-shot squaring-chain harness.
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
+//! - [`ntheory`]: number-theoretic procedures (modular exponentiation, as a Fermat test).
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
 //! - [`primality`]: the primality problem's answer type, [`primality::Verdict`].
 //! - [`runner`]: the persistent-buffer Fermat runner the `bigmont` CLI drives.
@@ -16,10 +18,12 @@
 //! blocking twins.
 
 pub mod arith;
+pub mod executor;
 pub mod gpu;
 pub mod kernel;
 mod limb32;
 mod limb32sq;
+pub mod ntheory;
 pub mod observe;
 pub mod primality;
 mod reference;
