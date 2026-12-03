@@ -1,9 +1,31 @@
 //! The primality problem: "is n a (probable) prime?", and its answer type.
 //!
-//! Today's method is the base-2 Fermat test, run by [`crate::executor::gpu::runner::Runner`] on the GPU and by
-//! [`crate::executor::cpu`] on the CPU. Methods move into this module with the executors (phase 1, step 5),
-//! and later ones (Miller-Rabin, BPSW) answer with the same [`Verdict`]. Proving methods (Proth,
-//! ECPP) will have their own outcome, since they answer a different question.
+//! A method implements [`PrimalityTest`]. Today's is the base-2 [`Fermat`] test, on the CPU
+//! ([`crate::executor::cpu`]) or the GPU ([`crate::executor::gpu::runner::Runner`]); later ones
+//! (Miller-Rabin, BPSW) answer with the same [`Verdict`], and [`AnyPrimalityTest`] is the closed set
+//! of them for code that does not care which. Proving methods (Proth, ECPP) will have their own
+//! outcome, since they answer a different question.
+
+mod fermat;
+
+pub use fermat::{AnyPrimalityTest, Fermat};
+
+use crate::error::Error;
+use num_bigint::BigUint;
+
+/// A probable-prime test: a method of the primality problem, on some executor.
+///
+/// `verdicts` answers one [`Verdict`] per number, in order, for a whole batch (the executor
+/// boundary is crossed once per batch, never per operation). A method is stateful (`&mut self`):
+/// the GPU methods keep their compiled kernels and buffers between calls.
+///
+/// The futures are not `Send`: a browser's GPU handles are not, and the trait serves both.
+#[allow(async_fn_in_trait)]
+pub trait PrimalityTest {
+    /// The verdicts of `ns`, in the order of `ns`. `Err` classifies what failed ([`Error`]): a
+    /// device failure means open a new device, an invalid number means fix the input.
+    async fn verdicts(&mut self, ns: &[BigUint]) -> Result<Vec<Verdict>, Error>;
+}
 
 /// The answer of a probable-prime test for one number.
 ///

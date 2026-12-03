@@ -7,8 +7,10 @@
 //!   one-shot squaring-chain harness, and the persistent-buffer Fermat runner the `bigmont` CLI drives).
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
 //! - [`ntheory`]: number-theoretic procedures (modular exponentiation, as a Fermat test).
+//! - [`Error`]: why a problem-level call failed, by what the caller can do about it.
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
-//! - [`primality`]: the primality problem's answer type, [`primality::Verdict`].
+//! - [`primality`]: the primality problem: [`primality::Verdict`], the [`primality::PrimalityTest`] trait
+//!   and its method [`primality::Fermat`].
 //! - [`tune`]: the autotuner (candidates, timing, the `Cache` trait, `autotune`).
 //! - [`validate`]: checking a kernel configuration against known answers (`self_test`).
 //!
@@ -17,6 +19,7 @@
 //! blocking twins.
 
 pub mod arith;
+mod error;
 pub mod executor;
 pub mod kernel;
 mod limb32;
@@ -32,3 +35,5 @@ pub mod tune;
 mod unrolled;
 mod unrolledsq;
 pub mod validate;
+
+pub use error::Error;
