@@ -24,7 +24,7 @@
 //! in exactly one of these computations.
 
 use crate::arith::montgomery::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
-use crate::gpu::{Gpu, guarded};
+use crate::executor::gpu::{Gpu, guarded};
 use crate::kernel::{KernelConfig, Target, Variant};
 use crate::primality::Verdict;
 use crate::scheme::LimbScheme;

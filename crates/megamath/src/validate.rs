@@ -5,10 +5,10 @@
 //! The tuner self-tests its winner, and the engine self-tests a retargeted kernel, before either
 //! is used.
 
-use crate::gpu::{Batch, Gpu, run_async};
+use crate::executor::gpu::runner::Runner;
+use crate::executor::gpu::{Batch, Gpu, run_async};
 use crate::kernel::KernelConfig;
 use crate::reference::{XorShift64, fermat_base2, random_odd_modulus};
-use crate::runner::Runner;
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
 

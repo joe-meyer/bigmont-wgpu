@@ -4,7 +4,7 @@
 //!
 //!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example subgroup_probe
 
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
 
 const SRC: &str = "
 @group(0) @binding(0) var<storage, read_write> out: array<u32>;

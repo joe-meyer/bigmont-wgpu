@@ -7,7 +7,7 @@
 //! default and fail; `BIGMONT_ALLOW_SKIP=1` turns that into a loud skip.
 #![allow(dead_code)] // each test crate uses a different subset
 
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
 
 // The one copy of the skip-log writer, shared with megamath's tests.
 #[path = "../../../megamath/tests/common/skip_log.rs"]

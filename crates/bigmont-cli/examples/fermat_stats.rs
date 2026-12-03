@@ -9,9 +9,9 @@
 
 use bigmont_cli::formats;
 use bigmont_cli::log::StderrObserver;
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
+use megamath::executor::gpu::runner::Runner;
 use megamath::kernel::{KernelConfig, parse_squaring};
-use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
 use megamath::tune::{self, SchemeChoice};
 use std::path::Path;
@@ -58,7 +58,7 @@ fn main() {
         .map(|n| n.bits())
         .max()
         .expect("no candidates") as u32;
-    let gpu = Gpu::open(&megamath::gpu::AdapterSelector::from_env()).expect("no GPU");
+    let gpu = Gpu::open(&megamath::executor::gpu::AdapterSelector::from_env()).expect("no GPU");
     println!("adapter: {}", gpu.describe());
     let tuned = pollster::block_on(tune::autotune(
         &gpu,

@@ -14,7 +14,7 @@
 //!
 //! A clean run exits 0; the interesting outcomes are a hang, a crash at exit, or a device-lost error.
 
-use megamath::gpu::{Batch, Gpu, run_async};
+use megamath::executor::gpu::{Batch, Gpu, run_async};
 use megamath::kernel::{KernelConfig, Variant};
 
 fn make_gpu(vkonly: bool) -> Gpu {

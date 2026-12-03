@@ -5,7 +5,7 @@
 //!   cargo run -p megamath --example adapter_report
 //!   BIGMONT_ADAPTER=llvmpipe BIGMONT_BACKEND=Vulkan cargo run -p megamath --example adapter_report
 
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
 
 fn main() {
     println!("adapters wgpu can see:");

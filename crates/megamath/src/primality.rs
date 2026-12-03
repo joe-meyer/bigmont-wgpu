@@ -1,6 +1,6 @@
 //! The primality problem: "is n a (probable) prime?", and its answer type.
 //!
-//! Today's method is the base-2 Fermat test, run by [`crate::runner::Runner`] on the GPU and by
+//! Today's method is the base-2 Fermat test, run by [`crate::executor::gpu::runner::Runner`] on the GPU and by
 //! [`crate::executor::cpu`] on the CPU. Methods move into this module with the executors (phase 1, step 5),
 //! and later ones (Miller-Rabin, BPSW) answer with the same [`Verdict`]. Proving methods (Proth,
 //! ECPP) will have their own outcome, since they answer a different question.

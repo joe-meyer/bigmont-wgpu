@@ -1,5 +1,7 @@
 //! wgpu device setup, input batches, and the kernel runner.
 
+pub mod runner;
+
 use crate::arith::montgomery::LIMBS;
 use crate::kernel::KernelConfig;
 use crate::reference::{XorShift64, random_below, random_odd_modulus};

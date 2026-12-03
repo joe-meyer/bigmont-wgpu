@@ -4,7 +4,7 @@
 //! adapter matches"; an unnamed one silently picked a different adapter).
 
 mod common;
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Variant};
 
 #[test]

@@ -20,7 +20,7 @@
 //! configuration failed validation, was rejected, or failed to benchmark.
 
 use megamath::arith::montgomery::{LIMB_MASK, LIMBS, unpack_limbs};
-use megamath::gpu::{Batch, Gpu, Run, run_async};
+use megamath::executor::gpu::{Batch, Gpu, Run, run_async};
 use megamath::kernel::{KernelConfig, Variant};
 use megamath_support::mont_square_chain;
 use num_bigint::BigUint;

@@ -83,7 +83,7 @@ fn kernel_config_carries_the_scheme_and_retargets() {
 
 #[test]
 fn batch_from_values_cfg_matches_the_13_bit_batch() {
-    use megamath::gpu::Batch;
+    use megamath::executor::gpu::Batch;
     let values = Batch::random_values(5, 130, 3);
     let cfg = KernelConfig::for_bits(130, 4, 64, Variant::Unrolled);
     let a = Batch::from_values_cfg(&values, &cfg);

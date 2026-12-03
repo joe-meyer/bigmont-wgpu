@@ -8,9 +8,9 @@
 //! shape is fixed by the caller (`tpi`, `wg`); there is no autotuner in the browser yet.
 #![cfg(target_arch = "wasm32")]
 
-use megamath::gpu::{AdapterSelector, Gpu};
+use megamath::executor::gpu::runner::Runner;
+use megamath::executor::gpu::{AdapterSelector, Gpu};
 use megamath::kernel::{KernelConfig, Variant, parse_squaring};
-use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 use wasm_bindgen::prelude::*;

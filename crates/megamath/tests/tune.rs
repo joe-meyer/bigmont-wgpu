@@ -33,10 +33,10 @@ fn an_observer_receives_events_and_silent_ignores_them() {
 
 #[test]
 fn the_default_capacity_is_the_engines_batch_size() {
-    assert_eq!(megamath::runner::DEFAULT_CAPACITY, 16384);
+    assert_eq!(megamath::executor::gpu::runner::DEFAULT_CAPACITY, 16384);
 }
 
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
 use megamath::tune::{self, Cache, MemoryCache, SchemeChoice::Auto};
 
 #[test]

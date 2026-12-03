@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OTHER_SECTIONS = "## What and why\n\nwhy\n\n## Checklist\n\n- [ ] x\n\n## AI assistance\n\n- [ ] y\n"
 
 SRC = ["crates/bigmont-cli/src/engine.rs"]  # behaviour-affecting, does not run in a browser tooling-wise
-CORE = ["crates/megamath/src/runner.rs"]  # behaviour-affecting and reaches a browser
+CORE = ["crates/megamath/src/executor/gpu/runner.rs"]  # behaviour-affecting and reaches a browser
 DOCS = ["README.md"]
 
 

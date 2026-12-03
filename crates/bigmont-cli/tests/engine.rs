@@ -147,7 +147,7 @@ fn gpu_backend_matches_the_oracle_and_buckets_by_bit_length() {
 fn auto_falls_back_to_cpu_when_no_gpu_works() {
     // BIGMONT_ADAPTER selects an adapter that does not exist, so GPU open fails; Auto must still answer.
     let (ns, want) = batch();
-    let selector = megamath::gpu::AdapterSelector {
+    let selector = megamath::executor::gpu::AdapterSelector {
         name: Some("no-such-adapter-xyz".into()),
         ..Default::default()
     };
@@ -161,7 +161,7 @@ fn auto_falls_back_to_cpu_when_no_gpu_works() {
 
 #[test]
 fn forced_gpu_backend_errors_when_the_adapter_is_missing() {
-    let selector = megamath::gpu::AdapterSelector {
+    let selector = megamath::executor::gpu::AdapterSelector {
         name: Some("no-such-adapter-xyz".into()),
         ..Default::default()
     };
@@ -381,7 +381,7 @@ fn run_with_scheme(
     if !common::usable_gpu() {
         return None;
     }
-    let gpu = match megamath::gpu::Gpu::new() {
+    let gpu = match megamath::executor::gpu::Gpu::new() {
         Ok(g) => g,
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));
@@ -561,9 +561,9 @@ fn a_retargeted_32_bit_kernel_that_is_smaller_than_the_self_tested_one_gives_ora
     // What the engine does after tuning, with the shape fixed to the two tpis whose limb count shrinks
     // (so it does not depend on which 32-bit shape wins the timing): self-test at the class
     // representative, then run the retargeted kernel on 252-bit numbers.
-    use megamath::gpu::Gpu;
+    use megamath::executor::gpu::Gpu;
+    use megamath::executor::gpu::runner::Runner;
     use megamath::kernel::{KernelConfig, Variant};
-    use megamath::runner::Runner;
     use megamath::scheme::LimbScheme::Limb32;
     let gpu = match Gpu::new() {
         Ok(g) => g,

@@ -29,7 +29,7 @@ use bigmont_cli::canary;
 use bigmont_cli::early_exit::{run_waves, schedule};
 use bigmont_cli::engine::{Backend, Engine, EngineReport, Options};
 use bigmont_cli::formats;
-use megamath::gpu::{AdapterSelector, Gpu};
+use megamath::executor::gpu::{AdapterSelector, Gpu};
 use megamath::kernel::{KernelConfig, Packing, Squaring};
 use megamath::tune;
 use megamath::validate;

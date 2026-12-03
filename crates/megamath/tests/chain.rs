@@ -1,6 +1,6 @@
 mod common;
 use megamath::arith::montgomery::{LIMB_MASK, LIMBS, unpack_limbs};
-use megamath::gpu::{Batch, Gpu, SquaringKernel, run_async};
+use megamath::executor::gpu::{Batch, Gpu, SquaringKernel, run_async};
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
 use megamath_support::*;
 use num_bigint::BigUint;

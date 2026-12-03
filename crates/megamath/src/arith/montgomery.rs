@@ -3,7 +3,7 @@
 //!
 //! The 13-bit scheme (`LIMB_BITS`, `pack_limbs*`, `neg_inv_limb`) and the 32-bit scheme
 //! (`pack_u32_limbs`, `neg_inv_u32`) are used by the kernels' hosts ([`crate::scheme`],
-//! [`crate::runner`]) and by the CPU backend. The reference arithmetic they are tested against
+//! [`crate::executor::gpu::runner`]) and by the CPU backend. The reference arithmetic they are tested against
 //! lives in the `megamath-support` test crate, deliberately sharing no code with this module.
 
 use num_bigint::BigUint;

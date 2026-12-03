@@ -1,6 +1,6 @@
 //! Compares the limb schemes (13-bit limbs, 32-bit limbs with u64 products) on the selected adapter
 //! at one operand size (default the 2,029-bit class), each through `KernelConfig::for_bits_scheme`
-//! and `gpu::run`.
+//! and `executor::gpu::run_async`.
 //!
 //!   BIGMONT_ADAPTER=4070 cargo run --release -p megamath --example scheme_compare
 //!   ... -- --bits 2029 --count 65536 --runs 3 --tpis 4,8,16 --wgs 64,128,256 --schemes 13,32
@@ -13,7 +13,7 @@
 //! status is nonzero. Schemes the adapter cannot run (see `KernelConfig::requires`) are skipped
 //! with a note.
 
-use megamath::gpu::{Batch, Gpu, run_async};
+use megamath::executor::gpu::{Batch, Gpu, run_async};
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant, parse_squaring};
 use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;

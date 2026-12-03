@@ -2,7 +2,7 @@
 pub mod faults;
 // Shared with bigmont-cli's tests, which include this same file.
 mod skip_log;
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
 use megamath::kernel::KernelConfig;
 use skip_log::log_skip;
 

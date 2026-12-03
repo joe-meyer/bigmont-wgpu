@@ -1,4 +1,5 @@
-//! Where work runs. Today only the CPU executor ([`cpu`]); the GPU side (`gpu`, `kernel`, `runner`)
-//! moves under this module in step 5b.
+//! Where work runs: the CPU executor ([`cpu`]) and the GPU executor ([`gpu`]: adapter selection and
+//! device setup, the squaring-chain harness, and the Fermat [`gpu::runner`]).
 
 pub mod cpu;
+pub mod gpu;

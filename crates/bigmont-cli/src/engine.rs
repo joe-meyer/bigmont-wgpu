@@ -6,7 +6,7 @@
 //! checked run (on the GPU or on the CPU) or whose CPU re-check failed the check.
 //!
 //! Device-level GPU failures (a lost device, a GPU wait longer than the poll timeout, an
-//! uncaptured wgpu error; see `megamath::gpu::Gpu::check_health`) are recovered: the device
+//! uncaptured wgpu error; see `megamath::executor::gpu::Gpu::check_health`) are recovered: the device
 //! and its runners are dropped, the device is re-opened and the whole bucket is re-run. After
 //! `Options::device_retries` re-opens within one `verdicts` call the engine gives up on the GPU and
 //! answers on the CPU for the rest of the process. Verdicts are correct in every path: a failed
@@ -14,10 +14,10 @@
 
 use crate::cache::FileCache;
 use crate::log::StderrObserver;
-use megamath::gpu::{AdapterSelector, Gpu, is_device_error};
+use megamath::executor::gpu::runner::Runner;
+use megamath::executor::gpu::{AdapterSelector, Gpu, is_device_error};
 use megamath::kernel::KernelConfig;
 use megamath::primality::Verdict;
-use megamath::runner::Runner;
 use megamath::tune::{self, Cache};
 use megamath::validate;
 use num_bigint::BigUint;
@@ -88,7 +88,7 @@ pub struct Options {
 
 /// The default [`Options::capacity`] (the library's; the autotuner times every GPU candidate on
 /// this many instances).
-pub use megamath::runner::DEFAULT_CAPACITY;
+pub use megamath::executor::gpu::runner::DEFAULT_CAPACITY;
 
 impl Default for Options {
     fn default() -> Options {
@@ -506,7 +506,7 @@ impl Engine {
             let same = !forced_change
                 && lost_info
                     .as_ref()
-                    .is_some_and(|old| megamath::gpu::same_adapter(old, &g.info));
+                    .is_some_and(|old| megamath::executor::gpu::same_adapter(old, &g.info));
             match reopen_decision(self.opts.backend, same, g.has_subgroups) {
                 Reopen::Keep => {}
                 Reopen::Retune => {

@@ -3,10 +3,10 @@
 //! its checks for each shape the device supports (strict: an unsupported shape fails unless
 //! BIGMONT_ALLOW_SKIP=1).
 mod common;
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
+use megamath::executor::gpu::runner::Runner;
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
 use megamath::primality::Verdict;
-use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
 use megamath_support::*;
 use num_bigint::BigUint;

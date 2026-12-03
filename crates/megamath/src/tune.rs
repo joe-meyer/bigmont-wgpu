@@ -6,10 +6,10 @@
 //! prints: progress goes to an [`Observer`].
 
 use crate::arith::montgomery::{LIMB_BITS, limbs_for_bits};
-use crate::gpu::{Batch, Gpu, SquaringKernel};
+use crate::executor::gpu::runner::DEFAULT_CAPACITY;
+use crate::executor::gpu::{Batch, Gpu, SquaringKernel};
 use crate::kernel::{KernelConfig, Packing, Squaring, Variant};
 use crate::observe::{Event, Observer};
-use crate::runner::DEFAULT_CAPACITY;
 use crate::scheme::LimbScheme;
 use crate::validate::{self, KnownAnswers};
 use std::collections::HashMap;

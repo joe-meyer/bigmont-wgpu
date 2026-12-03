@@ -7,10 +7,10 @@
 mod common;
 use common::faults::*;
 use megamath::arith::montgomery::GEC_BLOCK;
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
+use megamath::executor::gpu::runner::Runner;
 use megamath::kernel::{KernelConfig, Target, Variant};
 use megamath::primality::Verdict;
-use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
 use megamath_support::*;
 use num_bigint::BigUint;

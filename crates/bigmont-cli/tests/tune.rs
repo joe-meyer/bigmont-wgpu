@@ -1,5 +1,5 @@
 use bigmont_cli::cache::{self as file_cache, FileCache};
-use megamath::gpu::Gpu;
+use megamath::executor::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
 use megamath::observe::Silent;
 use megamath::scheme::LimbScheme::{Limb13, Limb32};

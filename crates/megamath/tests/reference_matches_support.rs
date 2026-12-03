@@ -4,7 +4,7 @@
 //! copies by design, so this test pins them together: same random streams, same chains, same
 //! verdicts. If one drifts, the self-test's inputs and the suites' inputs would silently differ.
 
-use megamath::gpu::Batch;
+use megamath::executor::gpu::Batch;
 use megamath::scheme::LimbScheme;
 use megamath::validate::KnownAnswers;
 use megamath_support::{
