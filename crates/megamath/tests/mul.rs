@@ -1,9 +1,9 @@
 //! The general Montgomery multiply kernel against the oracle, both limb schemes.
 mod common;
-use bigmont_oracle::*;
 use megamath::gpu::run_mul_async;
 use megamath::kernel::{KernelConfig, Variant};
 use megamath::scheme::LimbScheme;
+use megamath_support::*;
 use num_bigint::BigUint;
 use num_traits::One;
 

@@ -4,7 +4,7 @@
 //! path. The device loss is simulated with `device.destroy()` through the engine's test hooks.
 
 use bigmont_cli::engine::{Backend, Engine, EngineReport, Options};
-use bigmont_oracle::*;
+use megamath_support::*;
 use num_bigint::BigUint;
 use std::time::Duration;
 

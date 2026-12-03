@@ -1,6 +1,9 @@
-use bigmont_oracle::*;
+use megamath::arith::montgomery::{
+    limbs_for_bits, neg_inv_limb, neg_inv_u32, pack_limbs_n, pack_u32_limbs,
+};
 use megamath::kernel::{KernelConfig, Target, Variant};
 use megamath::scheme::{Caps, LimbScheme};
+use megamath_support::*;
 use num_bigint::BigUint;
 
 #[test]

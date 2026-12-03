@@ -22,7 +22,7 @@ wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "60cef2be828e03ba54e2e159
 pollster = "1.0.3"
 
 [dev-dependencies]
-# Test ground truth; replaced by megamath-support in the next commit.
-bigmont-oracle = { path = "../bigmont-oracle" }
+# Test ground truth (exact references and random generators); never used at run time.
+megamath-support = { path = "../megamath-support" }
 ash = "0.38"
 naga = { version = "30.0.2", features = ["wgsl-in", "spv-out"] }

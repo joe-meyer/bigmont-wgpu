@@ -1,18 +1,22 @@
-//! CPU reference ("oracle") for the Montgomery arithmetic used by the GPU kernels: the 13-bit-limb
-//! scheme (`pack_limbs*`, `neg_inv_limb`, `mont_square_chain_n`) and the 32-bit-limb scheme
-//! (`pack_u32_limbs`, `neg_inv_u32`, ...), both built on the radix-generic `mont_square_chain_bits`.
-//! Everything here is plain big-integer arithmetic, deliberately unrelated to the GPU code's
-//! tricks, so that the two can be compared.
+//! Ground truth for the megamath test suites: plain big-integer arithmetic, deliberately unrelated
+//! to the kernels' and the CPU backend's tricks, so that the two can be compared. Nothing here is
+//! used at run time; the library has its own small references for the tuner and the self-test
+//! (`megamath::validate`), and this crate depends on nothing of ours.
+//!
+//! - random numbers: [`XorShift64`], [`random_bits`], [`random_odd_modulus`], [`random_below`],
+//!   [`random_prp`];
+//! - Montgomery references: [`inv_mod_pow2`], [`mont_square_chain_bits`], [`mont_square_chain_n`],
+//!   [`mont_square_chain`], [`mont_mul_bits`];
+//! - Fermat: [`fermat_base2`];
+//! - the Gerbicz-Li check: [`gec_window_sum`], [`gerbicz_model`].
 
 use num_bigint::BigUint;
 use num_traits::{One, Zero};
 
-pub const LIMB_BITS: u32 = 13;
-pub const LIMB_MASK: u32 = (1 << LIMB_BITS) - 1;
-/// Limbs per number: 160 * 13 = 2080 bits.
-pub const LIMBS: usize = 160;
-/// Montgomery radix is R = 2^R_BITS.
-pub const R_BITS: u32 = LIMB_BITS * LIMBS as u32;
+/// Limb width of the 13-bit scheme, for the helpers that take a limb count.
+const LIMB_BITS: u32 = 13;
+/// The 13-bit scheme's default limb count: 160 * 13 = 2080 bits.
+const LIMBS: usize = 160;
 
 /// Small deterministic RNG (xorshift64); test data only.
 #[derive(Clone)]
@@ -54,65 +58,6 @@ pub fn random_below(rng: &mut XorShift64, n: &BigUint) -> BigUint {
     random_bits(rng, n.bits() as u32 + 64) % n
 }
 
-/// Limbs needed so that R = 2^(13*limbs) exceeds 16n for every n below 2^bits. The Fermat ladder
-/// doubles lazily (no reduction), so values reach 4n before the next squaring, which needs R > 16n.
-pub fn limbs_for_bits(bits: u32) -> usize {
-    (bits + 4).div_ceil(LIMB_BITS) as usize
-}
-
-/// Split x into `limbs` limbs of 13 bits (little-endian), one per u32.
-pub fn pack_limbs_n(x: &BigUint, limbs: usize) -> Vec<u32> {
-    assert!(
-        x.bits() <= u64::from(LIMB_BITS) * limbs as u64,
-        "value does not fit in {limbs} limbs"
-    );
-    let d = x.to_u32_digits();
-    (0..limbs)
-        .map(|k| {
-            let o = LIMB_BITS as usize * k;
-            let (w, s) = (o / 32, o % 32);
-            let lo = u64::from(d.get(w).copied().unwrap_or(0));
-            let hi = u64::from(d.get(w + 1).copied().unwrap_or(0));
-            (((lo | (hi << 32)) >> s) as u32) & LIMB_MASK
-        })
-        .collect()
-}
-
-/// Split x into LIMBS limbs of 13 bits (little-endian), one per u32.
-pub fn pack_limbs(x: &BigUint) -> Vec<u32> {
-    pack_limbs_n(x, LIMBS)
-}
-
-/// Inverse of `pack_limbs`; limbs may exceed 13 bits (carries are summed in).
-pub fn unpack_limbs(limbs: &[u32]) -> BigUint {
-    let mut digits = vec![0u32; (limbs.len() * LIMB_BITS as usize).div_ceil(32) + 3];
-    for (k, &v) in limbs.iter().enumerate() {
-        let o = LIMB_BITS as usize * k;
-        let (w, s) = (o / 32, o % 32);
-        let mut carry = u64::from(v) << s;
-        let mut i = w;
-        while carry != 0 {
-            let sum = u64::from(digits[i]) + (carry & 0xffff_ffff);
-            digits[i] = sum as u32;
-            carry = (carry >> 32) + (sum >> 32);
-            i += 1;
-        }
-    }
-    BigUint::new(digits)
-}
-
-/// -n^-1 mod 2^13 for odd n (Newton iteration on the low word).
-pub fn neg_inv_limb(n: &BigUint) -> u32 {
-    let n0 = n.to_u32_digits().first().copied().unwrap_or(0);
-    assert!(n0 & 1 == 1, "modulus must be odd");
-    let mut inv = n0; // correct to 3 bits
-    for _ in 0..4 {
-        // 3 -> 6 -> 12 -> 24 -> 48 correct bits
-        inv = inv.wrapping_mul(2u32.wrapping_sub(n0.wrapping_mul(inv)));
-    }
-    inv.wrapping_neg() & LIMB_MASK
-}
-
 /// n^-1 mod 2^bits for odd n (Newton / Hensel lifting).
 pub fn inv_mod_pow2(n: &BigUint, bits: u32) -> BigUint {
     assert!(n.bit(0), "modulus must be odd");
@@ -126,33 +71,6 @@ pub fn inv_mod_pow2(n: &BigUint, bits: u32) -> BigUint {
         inv = (inv * two_minus_t) % &modulus;
     }
     inv
-}
-
-/// -n^-1 mod 2^32 for odd n: the Montgomery factor for 32-bit limbs.
-pub fn neg_inv_u32(n: &BigUint) -> u32 {
-    let n0 = n.to_u32_digits().first().copied().unwrap_or(0);
-    assert!(n0 & 1 == 1, "modulus must be odd");
-    let mut inv = n0; // correct to 3 bits
-    for _ in 0..4 {
-        inv = inv.wrapping_mul(2u32.wrapping_sub(n0.wrapping_mul(inv)));
-    }
-    inv.wrapping_neg()
-}
-
-/// Split x into `limbs` 32-bit limbs (little-endian).
-pub fn pack_u32_limbs(x: &BigUint, limbs: usize) -> Vec<u32> {
-    assert!(
-        x.bits() <= 32 * limbs as u64,
-        "value does not fit in {limbs} 32-bit limbs"
-    );
-    let mut d = x.to_u32_digits();
-    d.resize(limbs, 0);
-    d
-}
-
-/// Inverse of `pack_u32_limbs`.
-pub fn unpack_u32_limbs(limbs: &[u32]) -> BigUint {
-    BigUint::new(limbs.to_vec())
 }
 
 /// x <- x^2 * R^-1 mod n, `squarings` times, with R = 2^r_bits. `n` must be odd. The result is in
@@ -225,9 +143,6 @@ pub fn random_prp(rng: &mut XorShift64, bits: u32) -> BigUint {
     }
 }
 
-/// Gerbicz block size in ladder iterations: the CUDA driver's `w * J = 5 * 8`.
-pub const GEC_BLOCK: u32 = 40;
-
 /// x <- a * b * R^-1 mod n with R = 2^r_bits; the result is in `[0, n)`. `n` must be odd.
 pub fn mont_mul_bits(n: &BigUint, a: &BigUint, b: &BigUint, r_bits: u32) -> BigUint {
     assert!(n.bit(0), "modulus must be odd");
@@ -240,7 +155,7 @@ pub fn mont_mul_bits(n: &BigUint, a: &BigUint, b: &BigUint, r_bits: u32) -> BigU
 }
 
 /// Full Gerbicz blocks of `s` iterations in a ladder of `bits - 1` iterations.
-pub fn gec_blocks(bits: u32, s: u32) -> u32 {
+fn gec_blocks(bits: u32, s: u32) -> u32 {
     (bits - 1) / s
 }
 
@@ -257,29 +172,6 @@ pub fn gec_window_sum(e: &BigUint, bits: u32, s: u32) -> u64 {
             .copied()
             .unwrap_or(0);
         acc.checked_add(v).expect("window sum overflows 64 bits")
-    })
-}
-
-/// `s` bits of the little-endian word array starting at bit `lo` (zero beyond its end).
-fn bits_at(words: &[u32], lo: u32, width: u32) -> u64 {
-    let (mut v, mut got) = (0u64, 0u32);
-    while got < width {
-        let pos = lo + got;
-        let (w, off) = ((pos / 32) as usize, pos % 32);
-        let take = (32 - off).min(width - got);
-        let word = u64::from(words.get(w).copied().unwrap_or(0));
-        v |= ((word >> off) & ((1u64 << take) - 1)) << got;
-        got += take;
-    }
-    v
-}
-
-/// [`gec_window_sum`] over the little-endian u32 words of `e` (no big-integer shifts).
-pub fn gec_window_sum_words(e_words: &[u32], bits: u32, s: u32) -> u64 {
-    assert!((1..=48).contains(&s), "block size must be 1..=48");
-    (1..=gec_blocks(bits, s)).fold(0u64, |acc, j| {
-        acc.checked_add(bits_at(e_words, bits - 1 - j * s, s))
-            .expect("window sum overflows 64 bits")
     })
 }
 

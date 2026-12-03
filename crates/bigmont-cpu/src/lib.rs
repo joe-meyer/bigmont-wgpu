@@ -2,7 +2,7 @@
 //! as an independent check on GPU verdicts. Not constant time. Setup (R mod n) uses num-bigint.
 //!
 //! [`fermat_base2_gec`] and [`fermat_batch_gec`] run the same test under the Gerbicz error check
-//! (the algorithm of `bigmont_oracle::gerbicz_model` and of the GPU's checked runs), so a silent
+//! (the algorithm of `megamath_support::gerbicz_model` and of the GPU's checked runs), so a silent
 //! arithmetic error on the CPU is reported as [`Checked::Alarm`] instead of a wrong verdict.
 
 use megamath::arith::montgomery::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
@@ -361,7 +361,7 @@ fn to_limbs(x: &BigUint, w: usize) -> Vec<u64> {
     v
 }
 
-/// Base-2 Fermat test: 2^(n-1) = 1 (mod n); same semantics as `bigmont_oracle::fermat_base2`.
+/// Base-2 Fermat test: 2^(n-1) = 1 (mod n); same semantics as `megamath_support::fermat_base2`.
 pub fn fermat_base2(n: &BigUint) -> bool {
     let two = BigUint::from(2u32);
     if n < &two {
@@ -597,7 +597,7 @@ pub fn fermat_batch_gec(ns: &[BigUint], threads: usize) -> Vec<Checked> {
 #[cfg(all(test, target_arch = "x86_64"))]
 mod tests {
     use super::*;
-    use bigmont_oracle::XorShift64;
+    use megamath_support::XorShift64;
 
     /// The assembly row against the portable row on every length from 0 to 40 (all remainders of
     /// the four-limb pass, empty and shorter-than-a-pass rows included) and on operands that push

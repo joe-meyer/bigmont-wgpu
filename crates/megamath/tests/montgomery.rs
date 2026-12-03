@@ -2,8 +2,8 @@
 //! the Gerbicz block constants, checked against plain big-integer arithmetic. (Moved from the
 //! oracle's tests when the production helpers moved into the library.)
 
-use bigmont_oracle::{XorShift64, gec_window_sum, random_bits, random_odd_modulus};
 use megamath::arith::montgomery::*;
+use megamath_support::{XorShift64, gec_window_sum, random_bits, random_odd_modulus};
 use num_bigint::BigUint;
 use num_traits::One;
 

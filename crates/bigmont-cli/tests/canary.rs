@@ -3,7 +3,7 @@
 use bigmont_cli::canary::{failures, length_failure};
 use bigmont_cli::engine::EngineReport;
 use bigmont_cli::formats;
-use bigmont_oracle::{XorShift64, fermat_base2, random_odd_modulus};
+use megamath_support::{XorShift64, fermat_base2, random_odd_modulus};
 use num_bigint::BigUint;
 use std::path::PathBuf;
 use std::process::{Command, Output};

@@ -8,11 +8,11 @@
 #![allow(clippy::err_expect)] // Run and Runner are not Debug
 
 mod common;
-use bigmont_oracle::{XorShift64, fermat_base2, random_odd_modulus};
 use megamath::gpu::{Batch, Gpu, SquaringKernel, run_async};
 use megamath::kernel::{KernelConfig, Variant};
 use megamath::primality::Verdict;
 use megamath::runner::Runner;
+use megamath_support::{XorShift64, fermat_base2, random_odd_modulus};
 use num_bigint::BigUint;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};

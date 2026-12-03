@@ -947,7 +947,7 @@ mod tests {
         nums.push((BigUint::from(1u32) << 127u32) - 1u32);
         let want: Vec<Verdict> = nums
             .iter()
-            .map(|n| Verdict::from_prp(bigmont_oracle::fermat_base2(n)))
+            .map(|n| Verdict::from_prp(megamath_support::fermat_base2(n)))
             .collect();
         let mut checked = 0;
         assert_eq!(cpu_verdicts(false, 2, &nums, &mut checked), want);

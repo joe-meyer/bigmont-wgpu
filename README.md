@@ -111,7 +111,7 @@ simulated faults are a flipped register mid-block and in the tail, a flipped bit
 start, a faulty multiply unit, corrupted memory cells (the modulus, `-n^-1` and the exponent), and a modulus that is
 wrong on every load while the buffer is intact. Each must alarm exactly the hit candidates, a hit probable prime
 included, and a fault condition that never fires must leave the run clean. The algorithm is also checked against a CPU
-model in `bigmont-oracle`, and the engine's handling of an alarm (counted, never re-checked, never overruled) is
+model in `megamath-support`, and the engine's handling of an alarm (counted, never re-checked, never overruled) is
 unit-tested without a GPU. The CPU check (`bigmont_cpu::fermat_base2_gec`) is written over a small arithmetic trait, and
 its tests (`crates/bigmont-cpu/tests/cpu.rs`) run it on a wrapper of the real arithmetic that corrupts the output of one
 chosen operation: in a block, at a block boundary, in either tail computation and in the final check. Every such fault
@@ -153,7 +153,7 @@ browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx
 
 | Path | What |
 |---|---|
-| `crates/bigmont-oracle` | CPU reference arithmetic for both limb schemes (used by tests and the self-test) |
+| `crates/megamath-support` | ground truth for the tests: exact big-integer references and random generators (dev-only) |
 | `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling, the autotuner (`tune`) and self-test (`validate`) |
 | `crates/bigmont-cpu` | pure-Rust 64-bit-limb Montgomery Fermat test (the CPU backend) |
 | `crates/bigmont-cli` | the `bigmont` driver: file formats, the tuning-cache file, the engine that buckets and cross-checks |

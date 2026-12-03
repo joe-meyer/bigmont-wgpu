@@ -1,5 +1,5 @@
 use bigmont_cli::engine::{Backend, Engine, Options};
-use bigmont_oracle::*;
+use megamath_support::*;
 use num_bigint::BigUint;
 use num_traits::One;
 

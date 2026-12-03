@@ -1,10 +1,11 @@
 [package]
-name = "bigmont-oracle"
-description = "CPU reference for the 13-bit and 32-bit limb Montgomery arithmetic used by the bigmont GPU kernels"
+name = "megamath-support"
+description = "Ground truth for megamath's tests: exact big-integer references and random generators (not published)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 num-bigint = "0.5"

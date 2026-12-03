@@ -1,5 +1,5 @@
 //! Informational throughput: single-thread and all-core base-2 Fermat tests/s at 2,029 bits.
-use bigmont_oracle::{XorShift64, random_odd_modulus};
+use megamath_support::{XorShift64, random_odd_modulus};
 use std::time::Instant;
 
 fn main() {

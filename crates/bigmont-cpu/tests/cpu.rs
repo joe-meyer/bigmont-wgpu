@@ -1,4 +1,4 @@
-use bigmont_oracle::{XorShift64, random_odd_modulus, random_prp};
+use megamath_support::{XorShift64, random_odd_modulus, random_prp};
 use num_bigint::BigUint;
 use num_traits::One;
 
@@ -28,7 +28,7 @@ fn matches_the_oracle_on_small_and_edge_values() {
         let n = BigUint::from(v);
         assert_eq!(
             bigmont_cpu::fermat_base2(&n),
-            bigmont_oracle::fermat_base2(&n),
+            megamath_support::fermat_base2(&n),
             "n = {v}"
         );
     }
@@ -42,7 +42,7 @@ fn every_odd_number_below_8192_matches_the_oracle() {
         let n = BigUint::from(v);
         assert_eq!(
             bigmont_cpu::fermat_base2(&n),
-            bigmont_oracle::fermat_base2(&n),
+            megamath_support::fermat_base2(&n),
             "n = {v}"
         );
     }
@@ -54,7 +54,7 @@ fn every_odd_number_below_8192_matches_the_oracle() {
         ] {
             assert_eq!(
                 bigmont_cpu::fermat_base2(&n),
-                bigmont_oracle::fermat_base2(&n),
+                megamath_support::fermat_base2(&n),
                 "n = {n}"
             );
         }
@@ -81,7 +81,7 @@ fn mersenne_numbers() {
         assert_eq!(bigmont_cpu::fermat_base2(&n), passes, "2^{p}-1");
         assert_eq!(
             bigmont_cpu::fermat_base2(&n),
-            bigmont_oracle::fermat_base2(&n),
+            megamath_support::fermat_base2(&n),
             "oracle 2^{p}-1"
         );
     }
@@ -95,7 +95,7 @@ fn random_numbers_at_many_sizes() {
             let n = random_odd_modulus(&mut rng, bits);
             assert_eq!(
                 bigmont_cpu::fermat_base2(&n),
-                bigmont_oracle::fermat_base2(&n),
+                megamath_support::fermat_base2(&n),
                 "{bits} bits"
             );
         }
@@ -110,7 +110,7 @@ fn batch_preserves_order_for_any_thread_count() {
     let mut ns: Vec<BigUint> = (0..30).map(|_| random_odd_modulus(&mut rng, 600)).collect();
     ns.insert(7, random_prp(&mut rng, 600));
     ns.insert(20, random_prp(&mut rng, 600));
-    let want: Vec<bool> = ns.iter().map(bigmont_oracle::fermat_base2).collect();
+    let want: Vec<bool> = ns.iter().map(megamath_support::fermat_base2).collect();
     for threads in [0usize, 1, 3, 64] {
         assert_eq!(
             bigmont_cpu::fermat_batch(&ns, threads),
@@ -125,7 +125,7 @@ fn batch_preserves_order_for_any_thread_count() {
 use bigmont_cpu::{
     Checked, Mont, MontOps, fermat_base2_gec, fermat_base2_gec_with, fermat_batch_gec,
 };
-use bigmont_oracle::GEC_BLOCK;
+use megamath::arith::montgomery::GEC_BLOCK;
 use std::cell::Cell;
 
 fn plain(n: &BigUint) -> Checked {
@@ -285,7 +285,7 @@ fn phases(n: &BigUint) -> Phases {
     let (pow, final_mul, total) = if blocks == 0 {
         (check_sqr, check_sqr, check_sqr)
     } else {
-        let sum = bigmont_oracle::gec_window_sum(&e, bits, GEC_BLOCK);
+        let sum = megamath_support::gec_window_sum(&e, bits, GEC_BLOCK);
         let pow = check_sqr + u64::from(GEC_BLOCK);
         let pow_ops = u64::from(64 - sum.leading_zeros()) + u64::from(sum.count_ones());
         (pow, pow + pow_ops, pow + pow_ops + 1)
@@ -431,7 +431,7 @@ fn operands(n: &BigUint, rng: &mut XorShift64) -> Vec<BigUint> {
         v.push((BigUint::one() << k) % n);
     }
     for _ in 0..6 {
-        v.push(bigmont_oracle::random_below(rng, n));
+        v.push(megamath_support::random_below(rng, n));
     }
     v
 }
@@ -484,8 +484,8 @@ fn mul_works_with_the_minimal_scratch_of_w_plus_2() {
         let m = Mont::new(&to_limbs(&n, w));
         let mut t = vec![0u64; w + 2];
         let (a, b) = (
-            bigmont_oracle::random_below(&mut rng, &n),
-            bigmont_oracle::random_below(&mut rng, &n),
+            megamath_support::random_below(&mut rng, &n),
+            megamath_support::random_below(&mut rng, &n),
         );
         let mut out = vec![0u64; w];
         m.mul(&to_limbs(&a, w), &to_limbs(&b, w), &mut out, &mut t);
@@ -538,7 +538,7 @@ fn verdicts_match_the_oracle_at_the_sizes_the_kernel_unrolls_over() {
             let n = random_odd_modulus(&mut rng, bits);
             assert_eq!(
                 bigmont_cpu::fermat_base2(&n),
-                bigmont_oracle::fermat_base2(&n),
+                megamath_support::fermat_base2(&n),
                 "{bits} bits"
             );
         }

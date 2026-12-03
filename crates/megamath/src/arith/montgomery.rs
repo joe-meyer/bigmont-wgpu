@@ -125,7 +125,8 @@ fn bits_at(words: &[u32], lo: u32, width: u32) -> u64 {
     v
 }
 
-/// [`gec_window_sum`] over the little-endian u32 words of `e` (no big-integer shifts).
+/// The window sum over the little-endian u32 words of `e` (no big-integer shifts); tested against
+/// the big-integer form, `megamath_support::gec_window_sum`.
 pub fn gec_window_sum_words(e_words: &[u32], bits: u32, s: u32) -> u64 {
     assert!((1..=48).contains(&s), "block size must be 1..=48");
     (1..=gec_blocks(bits, s)).fold(0u64, |acc, j| {

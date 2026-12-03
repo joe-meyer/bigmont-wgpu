@@ -1,8 +1,9 @@
 mod common;
-use bigmont_oracle::*;
+use megamath::arith::montgomery::{LIMB_MASK, unpack_limbs};
 use megamath::gpu::{Batch, Gpu, run_async};
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
 use megamath::scheme::LimbScheme;
+use megamath_support::*;
 use num_bigint::BigUint;
 use num_traits::One;
 

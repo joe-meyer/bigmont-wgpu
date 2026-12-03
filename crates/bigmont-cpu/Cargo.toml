@@ -14,5 +14,5 @@ num-bigint = "0.5"
 num-traits = "0.2"
 
 [dev-dependencies]
-# Test ground truth; replaced by megamath-support in the next commit.
-bigmont-oracle = { path = "../bigmont-oracle" }
+# Test ground truth (exact references and random generators); never used at run time.
+megamath-support = { path = "../megamath-support" }

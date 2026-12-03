@@ -4,7 +4,7 @@
 //!
 //!   cargo run --release -p bigmont-cli --example make_candidates -- [--bits N] COUNT SEED OUT.bin
 
-use bigmont_oracle::{XorShift64, random_odd_modulus};
+use megamath_support::{XorShift64, random_odd_modulus};
 use num_traits::Zero;
 use std::path::Path;
 

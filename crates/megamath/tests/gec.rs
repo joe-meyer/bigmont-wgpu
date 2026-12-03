@@ -5,13 +5,14 @@
 //! source (`common::faults`) through `Runner::new_with_source_async` / `Runner::enable_gec_with_source_async`,
 //! and the real runner, kernels and host comparison run on top of it.
 mod common;
-use bigmont_oracle::*;
 use common::faults::*;
+use megamath::arith::montgomery::GEC_BLOCK;
 use megamath::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Target, Variant};
 use megamath::primality::Verdict;
 use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
+use megamath_support::*;
 use num_bigint::BigUint;
 
 /// 300-bit candidates: 299 ladder iterations, blocks 0..=6 (`NB = 7`) and a 19-iteration tail.

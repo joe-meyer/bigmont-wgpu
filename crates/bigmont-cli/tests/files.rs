@@ -1,5 +1,5 @@
 use bigmont_cli::formats::*;
-use bigmont_oracle::{XorShift64, random_odd_modulus};
+use megamath_support::{XorShift64, random_odd_modulus};
 use num_bigint::BigUint;
 use std::path::PathBuf;
 

@@ -1,8 +1,8 @@
 //! Command-line behaviour of the real `bigmont` binary: usage errors, exit codes and the tuning cache.
 
 use bigmont_cli::formats;
-use bigmont_oracle::{XorShift64, random_odd_modulus};
 use megamath::gpu::Gpu;
+use megamath_support::{XorShift64, random_odd_modulus};
 use num_bigint::BigUint;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

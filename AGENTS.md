@@ -15,7 +15,7 @@ It is a Cargo workspace (edition 2024):
 
 | Path | What |
 |---|---|
-| `crates/bigmont-oracle` | CPU reference arithmetic for both limb schemes (tests, self-test) |
+| `crates/megamath-support` | ground truth for the tests: exact big-integer references and random generators (dev-only, never used at run time) |
 | `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`) |
 | `crates/bigmont-cpu` | pure-Rust 64-bit-limb Montgomery Fermat test (CPU backend) |
 | `crates/bigmont-cli` | the `bigmont` binary: file formats, the tuning-cache file, the engine |
@@ -52,7 +52,7 @@ keeps working and stays the documented local command.
 
 - **Correctness beats speed.** A faster kernel that returns a wrong
   composite/prime verdict is a regression. Any kernel change must be checked
-  against the CPU reference (`bigmont-oracle` / `bigmont-cpu`) on the same
+  against the CPU reference (`megamath-support` / `bigmont-cpu`) on the same
   inputs (differential test), including edge cases: small moduli, values near
   limb boundaries, carry-overflow paths.
 - **WGSL has no add-with-carry, no extended multiply, and no 64-bit integers

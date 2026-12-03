@@ -35,7 +35,7 @@ REQUIRED_PATTERNS = [
 
 # Paths whose code, or whose dependencies, also run in a browser (WebGPU).
 BROWSER_PATTERNS = [
-    r"^crates/(megamath|bigmont-wasm|bigmont-oracle)/",
+    r"^crates/(megamath|bigmont-wasm)/",
     r"^Cargo\.(toml|lock)$",
 ]
 
@@ -201,7 +201,7 @@ def validate(body: str, files: list[str]) -> tuple[list[str], list[str]]:
     ):
         warnings.append(
             "Browser is marked n/a, but this PR changes code a browser runs "
-            "(megamath, bigmont-wasm, bigmont-oracle, web/ or a dependency). Maintainers: "
+            "(megamath, bigmont-wasm, web/ or a dependency). Maintainers: "
             "check that it cannot reach a browser, or ask for a browser run."
         )
     return errors, warnings

@@ -24,7 +24,7 @@ const lines = [];
 const log = (s) => { lines.push(s); out.textContent = lines.join("\n"); };
 window.__runs = [];
 
-// ---- BigInt helpers, mirroring crates/bigmont-oracle ----
+// ---- BigInt helpers, mirroring crates/megamath-support ----
 const M13 = (1n << 13n) - 1n;
 function rnd(bits) {
   const nb = Math.ceil(bits / 8), a = new Uint8Array(nb);

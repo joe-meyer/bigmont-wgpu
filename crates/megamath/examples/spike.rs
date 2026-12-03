@@ -19,9 +19,10 @@
 //! Run benchmarks in a single process (this example does). The exit status is nonzero if any
 //! configuration failed validation, was rejected, or failed to benchmark.
 
-use bigmont_oracle::{LIMB_MASK, LIMBS, mont_square_chain, unpack_limbs};
+use megamath::arith::montgomery::{LIMB_MASK, LIMBS, unpack_limbs};
 use megamath::gpu::{Batch, Gpu, Run, run_async};
 use megamath::kernel::{KernelConfig, Variant};
+use megamath_support::mont_square_chain;
 use num_bigint::BigUint;
 
 const BITS: u32 = 2029;

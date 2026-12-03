@@ -29,7 +29,7 @@ fn known_answers_are_deterministic_correct_and_not_vacuous() {
                 u64::from(bits),
                 "{bits}: every number has exactly {bits} bits"
             );
-            assert_eq!(bigmont_oracle::fermat_base2(n), want, "{bits}: {n}");
+            assert_eq!(megamath_support::fermat_base2(n), want, "{bits}: {n}");
         }
         assert!(
             a.expected().iter().any(|&v| v),

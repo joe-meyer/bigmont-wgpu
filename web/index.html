@@ -21,7 +21,7 @@ const log = (s) => { lines.push(s); out.textContent = lines.join("\n"); };
 const result = { kernel: null, adapter: null, compile: null, tests: [], timing: null, error: null };
 window.__result = result;
 
-// ---- BigInt oracle, mirroring crates/bigmont-oracle ----
+// ---- BigInt oracle, mirroring crates/megamath-support ----
 const LIMBS = 160, M13 = (1n << 13n) - 1n, RB = 13n * 160n;
 function rnd(bits) {
   const nb = Math.ceil(bits / 8), a = new Uint8Array(nb);

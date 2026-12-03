@@ -346,7 +346,7 @@ fn write_cache_is_atomic_creates_parents_and_replaces_its_own_key() {
 
 #[test]
 fn limb_class_is_the_minimum_limb_count_floored_at_the_smallest_kernel() {
-    use bigmont_oracle::limbs_for_bits;
+    use megamath::arith::montgomery::limbs_for_bits;
     for bits in 1..=3000u32 {
         let class = tune::limb_class(bits);
         assert!(
