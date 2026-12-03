@@ -6,6 +6,7 @@
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
 //! - [`runner`]: the persistent-buffer Fermat runner the `bigmont` CLI drives.
+//! - [`tune`]: the autotuner (candidates, timing, the `Cache` trait, `autotune`).
 //! - [`validate`]: checking a kernel configuration against known answers (`self_test`).
 //!
 //! The work is `async` (a browser cannot block): `Runner::new_async`, `Runner::fermat_async`,
@@ -21,6 +22,7 @@ pub mod runner;
 /// Limb schemes (radix-dependent host helpers) and device capabilities.
 pub mod scheme;
 mod signal;
+pub mod tune;
 mod unrolled;
 mod unrolledsq;
 pub mod validate;

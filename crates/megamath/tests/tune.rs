@@ -35,3 +35,104 @@ fn an_observer_receives_events_and_silent_ignores_them() {
 fn the_default_capacity_is_the_engines_batch_size() {
     assert_eq!(megamath::runner::DEFAULT_CAPACITY, 16384);
 }
+
+use megamath::gpu::Gpu;
+use megamath::tune::{self, Cache, MemoryCache, SchemeChoice::Auto};
+
+#[test]
+fn a_memory_cache_returns_what_was_stored_and_replaces_a_key() {
+    let c = MemoryCache::new();
+    assert_eq!(c.lookup("k"), None);
+    c.store("k", "v1");
+    c.store("j", "v2");
+    c.store("k", "v3");
+    assert_eq!(c.lookup("k").as_deref(), Some("v3"));
+    assert_eq!(c.lookup("j").as_deref(), Some("v2"));
+}
+
+#[test]
+fn cache_lookup_resolves_a_value_to_one_of_the_candidates_only() {
+    let fused = KernelConfig::for_bits_scheme(LimbScheme::Limb32, 2029, 4, 128, Variant::Unrolled);
+    let sym = fused.with_squaring(megamath::kernel::Squaring::Symmetric);
+    assert_eq!(
+        tune::cache_lookup("unrolled32 4 128|5", &[fused, sym]),
+        Some((fused, 5.0))
+    );
+    assert_eq!(
+        tune::cache_lookup("unrolled32sym 4 128|6", &[fused, sym]),
+        Some((sym, 6.0))
+    );
+    assert_eq!(tune::cache_lookup("unrolled32sym 4 128|6", &[fused]), None);
+    assert_eq!(
+        tune::cache_lookup("unrolled64 4 128|6", &[fused, sym]),
+        None
+    );
+    assert_eq!(tune::cache_lookup("garbage", &[fused, sym]), None);
+}
+
+#[test]
+fn autotune_reports_timings_and_serves_the_second_call_from_a_memory_cache() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            common::skip(format!("no adapter: {e}"));
+            return;
+        }
+    };
+    let bits = tune::class_bits(tune::limb_class(1019));
+    let cands = tune::candidates(&gpu, bits, Auto);
+    if cands.is_empty() {
+        common::skip("no subgroup candidates on this adapter".to_string());
+        return;
+    }
+    let cache = MemoryCache::new();
+    let rec = Recorder::default();
+    let first = pollster::block_on(tune::autotune(
+        &gpu,
+        1019,
+        Some(&cache as &dyn Cache),
+        false,
+        Auto,
+        &rec,
+    ))
+    .expect("autotune");
+    assert!(!first.from_cache);
+    assert!(cands.contains(&first.cfg));
+    let timed = rec
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| e.starts_with("Timed"))
+        .count();
+    assert!(
+        (1..=cands.len()).contains(&timed),
+        "{timed} timed of {}",
+        cands.len()
+    );
+    assert!(
+        cache.lookup(&tune::cache_key(&gpu, 1019, Auto)).is_some(),
+        "the winner is stored under the Auto key"
+    );
+
+    let rec2 = Recorder::default();
+    let second = pollster::block_on(tune::autotune(
+        &gpu,
+        1019,
+        Some(&cache as &dyn Cache),
+        false,
+        Auto,
+        &rec2,
+    ))
+    .expect("autotune from cache");
+    assert!(second.from_cache);
+    assert_eq!(second.cfg, first.cfg);
+    assert!(
+        rec2.0
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|e| !e.starts_with("Timed")),
+        "a cache hit times nothing"
+    );
+}
