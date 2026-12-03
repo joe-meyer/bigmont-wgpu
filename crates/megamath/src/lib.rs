@@ -5,6 +5,7 @@
 //! - [`gpu`]: adapter selection and device setup, plus the one-shot squaring-chain harness.
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
+//! - [`primality`]: the primality problem's answer type, [`primality::Verdict`].
 //! - [`runner`]: the persistent-buffer Fermat runner the `bigmont` CLI drives.
 //! - [`tune`]: the autotuner (candidates, timing, the `Cache` trait, `autotune`).
 //! - [`validate`]: checking a kernel configuration against known answers (`self_test`).
@@ -18,6 +19,7 @@ pub mod kernel;
 mod limb32;
 mod limb32sq;
 pub mod observe;
+pub mod primality;
 pub mod runner;
 /// Limb schemes (radix-dependent host helpers) and device capabilities.
 pub mod scheme;
