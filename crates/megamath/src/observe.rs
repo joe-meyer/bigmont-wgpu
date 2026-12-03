@@ -1,7 +1,7 @@
 //! Events the library reports to its caller instead of printing them.
 //!
-//! The library never writes to stderr (in a browser nobody would see it). Functions that have
-//! something worth logging take an [`Observer`] and hand it [`Event`]s; the caller decides whether
+//! The tuner and the self-test never write to stderr (in a browser nobody would see it). Functions
+//! that have something worth logging take an [`Observer`] and hand it [`Event`]s; the caller decides whether
 //! to print, count or ignore them. [`Silent`] ignores everything.
 
 use crate::kernel::KernelConfig;
@@ -13,15 +13,22 @@ use crate::kernel::KernelConfig;
 pub enum Event<'a> {
     /// The tuner timed a candidate configuration.
     Timed {
+        /// The configuration that was timed.
         cfg: &'a KernelConfig,
+        /// Its measured rate: Montgomery squarings per second of one number each.
         squarings_per_sec: f64,
     },
     /// The tuner dropped a candidate because its timing run or its self-test failed on a healthy
     /// device. `reason` names the configuration.
-    Skipped { reason: &'a str },
+    Skipped {
+        /// Why it was dropped; names the configuration.
+        reason: &'a str,
+    },
     /// A cached tuning winner failed its self-test, so its size class is tuned again.
     CachedFailed {
+        /// The cached configuration.
         cfg: &'a KernelConfig,
+        /// The self-test failure.
         reason: &'a str,
     },
 }

@@ -12,6 +12,7 @@ pub struct FileCache {
 }
 
 impl FileCache {
+    /// A cache stored in the file at `path` (created on the first store).
     pub fn new(path: impl Into<PathBuf>) -> FileCache {
         FileCache { path: path.into() }
     }
@@ -84,6 +85,7 @@ pub struct CacheEnv {
 }
 
 impl CacheEnv {
+    /// The values of the real process environment.
     pub fn from_process() -> CacheEnv {
         let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
         CacheEnv {

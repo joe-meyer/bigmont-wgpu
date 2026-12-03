@@ -12,7 +12,9 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Verdict {
-    /// `n` is composite. Certain: a failed Fermat (or Miller-Rabin) test is a proof.
+    /// `n` is composite. A failed Fermat (or Miller-Rabin) test is a proof, provided the
+    /// computation itself was correct: an unchecked run on a faulty device can answer wrongly,
+    /// and only a checked run (which answers [`Verdict::Retest`] instead) detects that.
     Composite,
     /// `n` passed the test: a probable prime, not proven.
     ProbablePrime,

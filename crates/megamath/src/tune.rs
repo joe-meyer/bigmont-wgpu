@@ -81,12 +81,15 @@ pub fn class_bits(limbs: u32) -> u32 {
 /// enters this: capabilities decide what can run, measurement decides what is faster.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SchemeChoice {
+    /// Measure every scheme the adapter can run and take the fastest.
     #[default]
     Auto,
+    /// Use only this scheme (cached under its own key, see [`cache_key_text`]).
     Only(LimbScheme),
 }
 
 impl SchemeChoice {
+    /// Whether this choice permits `s`.
     pub fn allows(self, s: LimbScheme) -> bool {
         match self {
             SchemeChoice::Auto => true,
@@ -208,10 +211,14 @@ pub async fn measure(gpu: &Gpu, cfg: KernelConfig) -> Result<f64, String> {
     Ok(f64::from(count) * f64::from(squarings) / best)
 }
 
+/// The outcome of [`autotune`]: the winning configuration and where its rate came from.
 #[derive(Clone, Copy, Debug)]
 pub struct Tuned {
+    /// The fastest configuration that passed the self-test.
     pub cfg: KernelConfig,
+    /// Its measured rate: Montgomery squarings per second of one number each.
     pub squarings_per_sec: f64,
+    /// `true` when the winner was read from the [`Cache`] (and self-tested again, but not timed).
     pub from_cache: bool,
 }
 
@@ -235,6 +242,7 @@ pub struct MemoryCache {
 }
 
 impl MemoryCache {
+    /// An empty cache.
     pub fn new() -> MemoryCache {
         MemoryCache::default()
     }

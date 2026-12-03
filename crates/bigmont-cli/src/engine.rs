@@ -720,6 +720,16 @@ fn integrity_pass(
     report: &mut EngineReport,
     cpu_check: impl FnOnce(&[BigUint]) -> Vec<Verdict>,
 ) -> Vec<Verdict> {
+    // `Verdict` is `#[non_exhaustive]`: an outcome this engine does not know is untrustworthy, so
+    // it becomes a retest here, which is counted, never re-checked and written as 2.
+    for v in &mut verdicts {
+        if !matches!(
+            v,
+            Verdict::Composite | Verdict::ProbablePrime | Verdict::Retest
+        ) {
+            *v = Verdict::Retest;
+        }
+    }
     let mut recheck = Vec::new();
     for (i, &v) in verdicts.iter().enumerate() {
         match v {
@@ -730,7 +740,8 @@ fn integrity_pass(
                     recheck.push(i);
                 }
             }
-            // A retest (and any outcome added later) is never re-checked and stays as it is.
+            // A retest is never re-checked and stays as it is (outcomes added later became
+            // retests above).
             _ => {}
         }
     }
