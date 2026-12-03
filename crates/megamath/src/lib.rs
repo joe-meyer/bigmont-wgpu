@@ -4,6 +4,7 @@
 //!
 //! - [`gpu`]: adapter selection and device setup, plus the one-shot squaring-chain harness.
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
+//! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
 //! - [`runner`]: the persistent-buffer Fermat runner the `bigmont` CLI drives.
 //!
 //! The work is `async` (a browser cannot block): `Runner::new_async`, `Runner::fermat_async`,
@@ -14,6 +15,7 @@ pub mod gpu;
 pub mod kernel;
 mod limb32;
 mod limb32sq;
+pub mod observe;
 pub mod runner;
 /// Limb schemes (radix-dependent host helpers) and device capabilities.
 pub mod scheme;

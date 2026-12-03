@@ -49,6 +49,11 @@ pub struct RunStats {
 /// `KernelConfig::retarget` guarantee at any size).
 pub const MIN_BITS: u32 = 2;
 
+/// The default number of candidates per dispatch for callers that do not choose one (the engine's
+/// `Options::capacity`). The tuner times every candidate on this many instances, so it measures the
+/// batch size the runner will really use.
+pub const DEFAULT_CAPACITY: u32 = 16384;
+
 /// The error of a checked run on a runner without the Gerbicz state.
 const NO_GEC: &str = "checked runs need Runner::enable_gec first";
 
