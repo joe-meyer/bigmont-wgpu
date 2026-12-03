@@ -11,6 +11,7 @@ mod common;
 use bigmont_oracle::{XorShift64, fermat_base2, random_odd_modulus};
 use megamath::gpu::{Batch, Gpu, SquaringKernel, run_async};
 use megamath::kernel::{KernelConfig, Variant};
+use megamath::primality::Verdict;
 use megamath::runner::Runner;
 use num_bigint::BigUint;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -68,7 +69,11 @@ fn a_destroyed_device_gives_device_lost_errors_not_panics() {
     let mut runner =
         pollster::block_on(Runner::new_async(&gpu, cfg, BITS, 16)).expect("healthy runner");
     assert_eq!(
-        pollster::block_on(runner.fermat_async(&gpu, &ns)).expect("healthy fermat"),
+        pollster::block_on(runner.fermat_async(&gpu, &ns))
+            .expect("healthy fermat")
+            .into_iter()
+            .map(Verdict::passes)
+            .collect::<Vec<bool>>(),
         want
     );
     assert!(!gpu.is_lost());

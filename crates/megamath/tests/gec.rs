@@ -9,7 +9,8 @@ use bigmont_oracle::*;
 use common::faults::*;
 use megamath::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Target, Variant};
-use megamath::runner::{Runner, Verdict};
+use megamath::primality::Verdict;
+use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 
@@ -96,7 +97,7 @@ fn truth(ns: &[BigUint]) -> Vec<Verdict> {
     ns.iter()
         .map(|n| {
             if fermat_base2(n) {
-                Verdict::Prp
+                Verdict::ProbablePrime
             } else {
                 Verdict::Composite
             }
@@ -130,7 +131,7 @@ fn expect_alarms(
     let want: Vec<Verdict> = truth(ns)
         .into_iter()
         .enumerate()
-        .map(|(i, v)| if hit(i) { Verdict::Alarm } else { v })
+        .map(|(i, v)| if hit(i) { Verdict::Retest } else { v })
         .collect();
     assert_eq!(got, want, "{scheme:?} {bits} bits, cap {cap}: {what}");
     true
@@ -163,11 +164,10 @@ fn checked_and_unchecked_runs_agree_and_chunking_keeps_the_order() {
     let ns = mixed(300, 17, 3, 9); // 20 candidates over chunks of 5
     let checked = pollster::block_on(r.fermat_checked_async(&gpu, &ns)).expect("checked");
     let plain = pollster::block_on(r.fermat_async(&gpu, &ns)).expect("plain");
-    let from_plain: Vec<Verdict> = plain
-        .iter()
-        .map(|&p| if p { Verdict::Prp } else { Verdict::Composite })
-        .collect();
-    assert_eq!(checked, from_plain);
+    assert_eq!(
+        checked, plain,
+        "on a healthy device the checked and plain paths agree"
+    );
 }
 
 /// The runner keeps its host vectors between chunks and refills them: a big chunk followed by a
@@ -190,8 +190,7 @@ fn reused_host_buffers_never_leak_between_chunks() {
             let got = pollster::block_on(r.fermat_checked_async(&gpu, ns)).expect("checked");
             assert_eq!(got, truth(ns), "{scheme:?} checked round {round}");
             let plain = pollster::block_on(r.fermat_async(&gpu, ns)).expect("plain");
-            let want: Vec<bool> = truth(ns).iter().map(|&v| v == Verdict::Prp).collect();
-            assert_eq!(plain, want, "{scheme:?} plain round {round}");
+            assert_eq!(plain, truth(ns), "{scheme:?} plain round {round}");
         }
     }
 }
@@ -200,7 +199,7 @@ fn reused_host_buffers_never_leak_between_chunks() {
 fn a_register_fault_mid_block_alarms_only_its_candidate() {
     let Some(gpu) = open() else { return };
     let ns = twelve();
-    assert_eq!(truth(&ns)[10], Verdict::Prp);
+    assert_eq!(truth(&ns)[10], Verdict::ProbablePrime);
     for scheme in LimbScheme::ALL.iter().copied() {
         // One chunk: block 0, a middle block, the last block (NB - 1), and a probable prime (10),
         // which must alarm rather than pass.
@@ -272,7 +271,7 @@ fn a_register_fault_in_the_tail_is_caught_by_the_recomputation() {
         );
         assert_eq!(
             truth(&small)[7],
-            Verdict::Prp,
+            Verdict::ProbablePrime,
             "slot 7 must be a probable prime"
         );
         expect_alarms(
@@ -373,7 +372,7 @@ fn a_corrupted_modulus_in_memory_alarms() {
 fn a_modulus_wrong_on_every_load_alarms() {
     let Some(gpu) = open() else { return };
     let ns = twelve();
-    assert_eq!(truth(&ns)[11], Verdict::Prp);
+    assert_eq!(truth(&ns)[11], Verdict::ProbablePrime);
     for scheme in LimbScheme::ALL.iter().copied() {
         let Some(cfg) = config(&gpu, scheme, BITS) else {
             break;
@@ -382,7 +381,10 @@ fn a_modulus_wrong_on_every_load_alarms() {
         let mut r = pollster::block_on(Runner::new_with_source_async(&gpu, cfg, BITS, 16, f))
             .expect("runner");
         let plain = pollster::block_on(r.fermat_async(&gpu, &ns)).expect("plain");
-        assert!(!plain[11], "{scheme:?}: the unchecked run must be fooled");
+        assert!(
+            !plain[11].passes(),
+            "{scheme:?}: the unchecked run must be fooled"
+        );
         for inst in [11u32, 3] {
             expect_alarms(
                 &gpu,
@@ -569,7 +571,7 @@ fn faults_still_alarm_with_split_blocks() {
                 .enumerate()
                 .map(|(i, v)| {
                     if i == inst as usize {
-                        Verdict::Alarm
+                        Verdict::Retest
                     } else {
                         v
                     }

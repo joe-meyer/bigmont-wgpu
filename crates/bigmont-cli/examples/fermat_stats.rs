@@ -109,7 +109,7 @@ fn main() {
         prps += pollster::block_on(runner.fermat_async(&gpu, chunk))
             .expect("fermat")
             .iter()
-            .filter(|&&v| v)
+            .filter(|v| v.passes())
             .count();
     }
     let wall = t.elapsed().as_secs_f64();

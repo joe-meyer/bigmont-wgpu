@@ -169,14 +169,15 @@ async fn run_checks(gpu: &Gpu, cfg: KernelConfig, answers: &KnownAnswers) -> Res
     let mut runner = Runner::new_async(gpu, cfg, answers.bits, 8).await?;
     let verdicts = runner.fermat_async(gpu, &answers.ns).await?;
     for (i, (got, want)) in verdicts.iter().zip(&answers.expect).enumerate() {
-        if got != want {
+        let got = got.passes();
+        if got != *want {
             return Err(format!(
                 "Fermat candidate {i}: GPU says {got}, CPU says {want}"
             ));
         }
     }
     let counted = &verdicts[..answers.counted];
-    if !counted.iter().any(|&v| v) || counted.iter().all(|&v| v) {
+    if !counted.iter().any(|v| v.passes()) || counted.iter().all(|v| v.passes()) {
         return Err("self-test is vacuous".into());
     }
     Ok(())

@@ -9,7 +9,7 @@
 //! block of [`GEC_BLOCK`] ladder iterations ends with `A <- A * y_prev`, `B <- B * x`, `y_prev <- x`,
 //! and after the last block `A^(2^GEC_BLOCK) * 2^(sum V)` must equal `B` mod n. The iterations after
 //! the last full block (the tail) are run twice, on `x` and on the copy in `y_prev`, and the two
-//! results must agree mod n. A candidate failing either check gets [`Verdict::Alarm`].
+//! results must agree mod n. A candidate failing either check gets [`Verdict::Retest`].
 //!
 //! Every ladder-kernel submission of either path runs at most one segment, so the checked path
 //! splits its blocks, its tail and its check passes the same way (a block's boundary multiplies go
@@ -25,6 +25,7 @@
 
 use crate::gpu::{Gpu, guarded};
 use crate::kernel::{KernelConfig, Target, Variant};
+use crate::primality::Verdict;
 use crate::scheme::LimbScheme;
 use bigmont_oracle::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
 use num_bigint::BigUint;
@@ -56,29 +57,6 @@ pub const DEFAULT_CAPACITY: u32 = 16384;
 
 /// The error of a checked run on a runner without the Gerbicz state.
 const NO_GEC: &str = "checked runs need Runner::enable_gec first";
-
-/// The outcome of one checked Fermat test ([`Runner::fermat_checked_async`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Verdict {
-    /// `2^(n-1) != 1 (mod n)`: n is composite.
-    Composite,
-    /// `2^(n-1) == 1 (mod n)`: n is a base-2 probable prime.
-    Prp,
-    /// The Gerbicz check or the tail recomputation failed: the computation is not trustworthy and
-    /// the candidate needs a retest.
-    Alarm,
-}
-
-impl Verdict {
-    /// The verdict byte of the driver's output: 0 composite, 1 probable prime, 2 alarm.
-    pub fn byte(self) -> u8 {
-        match self {
-            Verdict::Composite => 0,
-            Verdict::Prp => 1,
-            Verdict::Alarm => 2,
-        }
-    }
-}
 
 /// `fp.w` of the primary computation's ladder dispatches.
 const ROLE_PRIMARY: u32 = 0;
@@ -407,19 +385,25 @@ impl Runner {
         self.cap
     }
 
-    /// Base-2 Fermat verdicts for `ns` (each odd with exactly `bits` bits), in order. Any number of
-    /// candidates; they are processed in chunks of `capacity()`. A lost device, a timed-out wait
-    /// or an uncaptured wgpu error is an `Err` (see `Gpu::check_health`); the runner's buffers are
-    /// then in an unknown state and it should be dropped.
-    pub async fn fermat_async(&mut self, gpu: &Gpu, ns: &[BigUint]) -> Result<Vec<bool>, String> {
+    /// Base-2 Fermat verdicts for `ns` (each odd with exactly `bits` bits), in order:
+    /// [`Verdict::ProbablePrime`] or [`Verdict::Composite`] (this unchecked path never answers
+    /// [`Verdict::Retest`]). Any number of candidates; they are processed in chunks of
+    /// `capacity()`. A lost device, a timed-out wait or an uncaptured wgpu error is an `Err` (see
+    /// `Gpu::check_health`); the runner's buffers are then in an unknown state and it should be
+    /// dropped.
+    pub async fn fermat_async(
+        &mut self,
+        gpu: &Gpu,
+        ns: &[BigUint],
+    ) -> Result<Vec<Verdict>, String> {
         gpu.check_health()?;
         let mut out = Vec::with_capacity(ns.len());
         for (k, chunk) in ns.chunks(self.cap as usize).enumerate() {
-            out.extend(
-                self.fermat_chunk(gpu, chunk, k * self.cap as usize)
-                    .await
-                    .map_err(|e| gpu.explain(e))?,
-            );
+            let prps = self
+                .fermat_chunk(gpu, chunk, k * self.cap as usize)
+                .await
+                .map_err(|e| gpu.explain(e))?;
+            out.extend(prps.into_iter().map(Verdict::from_prp));
         }
         Ok(out)
     }
@@ -773,7 +757,7 @@ impl Runner {
     }
 
     /// Base-2 Fermat verdicts for `ns` with the Gerbicz check: like [`Runner::fermat_async`], but a
-    /// candidate whose computation fails the check gets [`Verdict::Alarm`] instead of a verdict.
+    /// candidate whose computation fails the check gets [`Verdict::Retest`] instead of a verdict.
     /// Needs [`Runner::enable_gec_async`] first (else `Err`).
     pub async fn fermat_checked_async(
         &mut self,
@@ -922,9 +906,9 @@ impl Runner {
                 let tail_differs = tail > 0
                     && !same_mod_n(&x[range.clone()], &tail_copy[range.clone()], n, scheme);
                 if alarm[i] || tail_differs {
-                    Verdict::Alarm
+                    Verdict::Retest
                 } else if scheme.unpack(&x[range]) % n == p.r {
-                    Verdict::Prp
+                    Verdict::ProbablePrime
                 } else {
                     Verdict::Composite
                 }

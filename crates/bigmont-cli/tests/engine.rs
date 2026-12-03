@@ -591,7 +591,11 @@ fn a_retargeted_32_bit_kernel_that_is_smaller_than_the_self_tested_one_gives_ora
         assert!(exact.limbs < tuned.limbs, "{tuned:?} -> {exact:?}");
         let mut runner = pollster::block_on(Runner::new_async(&gpu, exact, SHORTER, 32))
             .expect("runner at the exact length");
-        let got = pollster::block_on(runner.fermat_async(&gpu, &ns)).expect("fermat");
+        let got: Vec<bool> = pollster::block_on(runner.fermat_async(&gpu, &ns))
+            .expect("fermat")
+            .into_iter()
+            .map(megamath::primality::Verdict::passes)
+            .collect();
         assert_eq!(
             got, want,
             "tpi {tpi}: {} limbs at {SHORTER} bits (self-tested with {})",

@@ -6,6 +6,7 @@ mod common;
 use bigmont_oracle::*;
 use megamath::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
+use megamath::primality::Verdict;
 use megamath::runner::Runner;
 use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
@@ -100,7 +101,11 @@ fn verify_on(
     let mut runner =
         pollster::block_on(Runner::new_async(gpu, cfg, bits, capacity)).expect("runner");
     runner.segment_override = segment;
-    let got = pollster::block_on(runner.fermat_async(gpu, ns)).expect("fermat failed");
+    let got: Vec<bool> = pollster::block_on(runner.fermat_async(gpu, ns))
+        .expect("fermat failed")
+        .into_iter()
+        .map(Verdict::passes)
+        .collect();
     assert_eq!(got.len(), ns.len());
     for (i, n) in ns.iter().enumerate() {
         assert_eq!(
@@ -235,7 +240,11 @@ fn runner_is_reusable_across_calls() {
         let mut runner = pollster::block_on(Runner::new_async(&gpu, cfg, 1019, 64)).unwrap();
         for seed in [1u64, 2, 3] {
             let ns = mixed(1019, 10, 1, seed);
-            let got = pollster::block_on(runner.fermat_async(&gpu, &ns)).unwrap();
+            let got: Vec<bool> = pollster::block_on(runner.fermat_async(&gpu, &ns))
+                .unwrap()
+                .into_iter()
+                .map(Verdict::passes)
+                .collect();
             for (n, g) in ns.iter().zip(got) {
                 assert_eq!(g, fermat_base2(n), "{cfg:?} seed {seed}");
             }
@@ -308,14 +317,14 @@ fn the_smallest_candidate_n_equals_3_is_a_probable_prime_on_the_gpu() {
                 pollster::block_on(Runner::new_async(&gpu, cfg, 2, 16)).expect("a 2-bit runner");
             assert_eq!(
                 pollster::block_on(runner.fermat_async(&gpu, &[BigUint::from(3u32)])).unwrap(),
-                [true],
+                [Verdict::ProbablePrime],
                 "{shape:?} tpi {tpi}"
             );
             // Several copies, and a sub-wave count, still give one verdict each.
             assert_eq!(
                 pollster::block_on(runner.fermat_async(&gpu, &vec![BigUint::from(3u32); 5]))
                     .unwrap(),
-                [true; 5],
+                [Verdict::ProbablePrime; 5],
                 "{shape:?} tpi {tpi}"
             );
         }

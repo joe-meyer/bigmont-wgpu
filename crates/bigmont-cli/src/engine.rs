@@ -16,7 +16,8 @@ use crate::cache::FileCache;
 use crate::log::StderrObserver;
 use megamath::gpu::{AdapterSelector, Gpu, is_device_error};
 use megamath::kernel::KernelConfig;
-use megamath::runner::{Runner, Verdict};
+use megamath::primality::Verdict;
+use megamath::runner::Runner;
 use megamath::tune::{self, Cache};
 use megamath::validate;
 use num_bigint::BigUint;
@@ -155,38 +156,21 @@ pub struct EngineReport {
     pub rechecks_checked: u64,
 }
 
-fn to_verdict(prp: bool) -> Verdict {
-    if prp {
-        Verdict::Prp
-    } else {
-        Verdict::Composite
-    }
-}
-
-fn to_verdicts(v: &[bool]) -> Vec<Verdict> {
-    v.iter().map(|&b| to_verdict(b)).collect()
-}
-
-fn from_checked(c: bigmont_cpu::Checked) -> Verdict {
-    match c {
-        bigmont_cpu::Checked::Composite => Verdict::Composite,
-        bigmont_cpu::Checked::Prp => Verdict::Prp,
-        bigmont_cpu::Checked::Alarm => Verdict::Alarm,
-    }
-}
-
 /// CPU verdicts for `nums` on `threads` threads (0 = all cores): with `gec` from the checked batch
-/// `bigmont_cpu::fermat_batch_gec` (an alarm is `Verdict::Alarm`), adding the candidates it tested to
+/// `bigmont_cpu::fermat_batch_gec` (an alarm is `Verdict::Retest`), adding the candidates it tested to
 /// `checked`; otherwise from the plain `bigmont_cpu::fermat_batch`, which never alarms.
 fn cpu_verdicts(gec: bool, threads: usize, nums: &[BigUint], checked: &mut u64) -> Vec<Verdict> {
     if gec {
         *checked += nums.len() as u64;
         bigmont_cpu::fermat_batch_gec(nums, threads)
             .into_iter()
-            .map(from_checked)
+            .map(Verdict::from)
             .collect()
     } else {
-        to_verdicts(&bigmont_cpu::fermat_batch(nums, threads))
+        bigmont_cpu::fermat_batch(nums, threads)
+            .into_iter()
+            .map(Verdict::from_prp)
+            .collect()
     }
 }
 
@@ -200,7 +184,7 @@ fn count_alarms(
     verdicts: &[Verdict],
     context: &str,
 ) -> Option<String> {
-    let alarms = verdicts.iter().filter(|&&v| v == Verdict::Alarm).count();
+    let alarms = verdicts.iter().filter(|&&v| v == Verdict::Retest).count();
     if alarms == 0 {
         return None;
     }
@@ -666,7 +650,7 @@ impl Engine {
         let run = if self.opts.gec {
             pollster::block_on(runner.fermat_checked_async(gpu, nums))
         } else {
-            pollster::block_on(runner.fermat_async(gpu, nums)).map(|v| to_verdicts(&v))
+            pollster::block_on(runner.fermat_async(gpu, nums))
         };
         let verdicts = match run {
             Ok(v) => v,
@@ -719,10 +703,10 @@ fn cpu_integrity_pass(
     out
 }
 
-/// The integrity pass over one GPU bucket's verdicts: every `Verdict::Prp` and every `verify_rate`-th
+/// The integrity pass over one GPU bucket's verdicts: every `Verdict::ProbablePrime` and every `verify_rate`-th
 /// composite (counted across the whole `verdicts` call by `composites_seen`; 0 = never) is re-run
 /// through `cpu_check`, and a disagreement is counted and replaced by the CPU verdict. A
-/// `Verdict::Alarm` is counted in `report.gec_alarms` (one log line per bucket), is never passed to
+/// `Verdict::Retest` is counted in `report.gec_alarms` (one log line per bucket), is never passed to
 /// `cpu_check` and stays an alarm: the caller retests or arbitrates it. `cpu_check` answers one
 /// verdict per candidate of the slice it gets, and alarms only when it is a checked run
 /// (`Options::gec`). A re-check that alarms makes the candidate an alarm (counted in `gec_alarms`,
@@ -739,14 +723,15 @@ fn integrity_pass(
     let mut recheck = Vec::new();
     for (i, &v) in verdicts.iter().enumerate() {
         match v {
-            Verdict::Prp => recheck.push(i),
+            Verdict::ProbablePrime => recheck.push(i),
             Verdict::Composite => {
                 *composites_seen += 1;
                 if verify_rate > 0 && (*composites_seen).is_multiple_of(u64::from(verify_rate)) {
                     recheck.push(i);
                 }
             }
-            Verdict::Alarm => {}
+            // A retest (and any outcome added later) is never re-checked and stays as it is.
+            _ => {}
         }
     }
     count_alarms(report, bits, &verdicts, "");
@@ -760,12 +745,12 @@ fn integrity_pass(
         " re-checked on the CPU; they get verdict 2",
     );
     for (&i, cpu) in recheck.iter().zip(truth) {
-        if cpu == Verdict::Alarm {
-            verdicts[i] = Verdict::Alarm;
+        if cpu == Verdict::Retest {
+            verdicts[i] = Verdict::Retest;
             continue;
         }
         if verdicts[i] != cpu {
-            if verdicts[i] == Verdict::Prp {
+            if verdicts[i] == Verdict::ProbablePrime {
                 report.prp_disagreements += 1;
                 eprintln!(
                     "bigmont: GPU/CPU disagreement: GPU said PRP, CPU says composite ({bits}-bit candidate); using the CPU verdict"
@@ -837,7 +822,7 @@ mod tests {
                         if alarms.contains(&id) {
                             Alarm
                         } else {
-                            to_verdict(primes.contains(&id))
+                            Verdict::from_prp(primes.contains(&id))
                         }
                     })
                     .collect()
@@ -846,7 +831,7 @@ mod tests {
         (out, report, asked.into_inner(), seen)
     }
 
-    use Verdict::{Alarm, Composite, Prp};
+    use Verdict::{Composite, ProbablePrime as Prp, Retest as Alarm};
 
     #[test]
     fn an_alarm_stays_an_alarm_is_counted_once_and_is_never_rechecked() {
@@ -951,7 +936,7 @@ mod tests {
         nums.push((BigUint::from(1u32) << 127u32) - 1u32);
         let want: Vec<Verdict> = nums
             .iter()
-            .map(|n| to_verdict(bigmont_oracle::fermat_base2(n)))
+            .map(|n| Verdict::from_prp(bigmont_oracle::fermat_base2(n)))
             .collect();
         let mut checked = 0;
         assert_eq!(cpu_verdicts(false, 2, &nums, &mut checked), want);

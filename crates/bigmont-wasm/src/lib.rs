@@ -79,7 +79,7 @@ impl Engine {
             .await
             .map_err(js)?;
         let verdicts = runner.fermat_async(&self.gpu, &ns).await.map_err(js)?;
-        Ok(verdicts.into_iter().map(u8::from).collect())
+        Ok(verdicts.into_iter().map(|v| v.byte()).collect())
     }
 
     /// [`Engine::fermat_hex`] with the Gerbicz error check: verdict bytes are 0 (composite), 1
