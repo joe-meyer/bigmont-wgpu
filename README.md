@@ -154,9 +154,9 @@ browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx
 | Path | What |
 |---|---|
 | `crates/bigmont-oracle` | CPU reference arithmetic for both limb schemes (used by tests and the self-test) |
-| `crates/megamath` | the library (today: the wgpu engine): kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling |
+| `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling, the autotuner (`tune`) and self-test (`validate`) |
 | `crates/bigmont-cpu` | pure-Rust 64-bit-limb Montgomery Fermat test (the CPU backend) |
-| `crates/bigmont-cli` | the `bigmont` driver: file formats, autotuner and cache, the engine that buckets and cross-checks |
+| `crates/bigmont-cli` | the `bigmont` driver: file formats, the tuning-cache file, the engine that buckets and cross-checks |
 | `web/` | browser test pages and generated kernels |
 | `docs/` | design document and measurements (`docs/results/`) |
 

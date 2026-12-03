@@ -16,9 +16,9 @@ It is a Cargo workspace (edition 2024):
 | Path | What |
 |---|---|
 | `crates/bigmont-oracle` | CPU reference arithmetic for both limb schemes (tests, self-test) |
-| `crates/megamath` | the library (today: the wgpu engine): kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling |
+| `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`) |
 | `crates/bigmont-cpu` | pure-Rust 64-bit-limb Montgomery Fermat test (CPU backend) |
-| `crates/bigmont-cli` | the `bigmont` binary: file formats, autotuner and cache, engine |
+| `crates/bigmont-cli` | the `bigmont` binary: file formats, the tuning-cache file, the engine |
 | `crates/bigmont-wasm` | browser (wasm32) entry points over `megamath`; empty on native targets |
 | `web/` | browser test pages and generated kernels |
 | `docs/` | design document and measurements (`docs/results/`) |
