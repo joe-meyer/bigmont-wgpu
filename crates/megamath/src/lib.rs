@@ -6,6 +6,7 @@
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
 //! - [`runner`]: the persistent-buffer Fermat runner the `bigmont` CLI drives.
+//! - [`validate`]: checking a kernel configuration against known answers (`self_test`).
 //!
 //! The work is `async` (a browser cannot block): `Runner::new_async`, `Runner::fermat_async`,
 //! `gpu::run_async` and the rest. Native callers run them with `pollster::block_on`; there are no
@@ -22,3 +23,4 @@ pub mod scheme;
 mod signal;
 mod unrolled;
 mod unrolledsq;
+pub mod validate;

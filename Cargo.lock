@@ -465,6 +465,7 @@ name = "megamath"
 version = "0.1.0-alpha.1"
 dependencies = [
  "ash",
+ "bigmont-cpu",
  "bigmont-oracle",
  "bytemuck",
  "naga 30.0.2",
