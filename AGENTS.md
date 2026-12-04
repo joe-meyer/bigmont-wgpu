@@ -16,8 +16,8 @@ It is a Cargo workspace (edition 2024):
 | Path | What |
 |---|---|
 | `crates/megamath-support` | ground truth for the tests: exact big-integer references and random generators (dev-only, never used at run time) |
-| `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
-| `crates/bigmont-cli` | the `bigmont` binary: file formats, the tuning-cache file, the engine |
+| `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`), the hybrid policy (`policy::Hybrid`: GPU first, CPU re-checks and fallback), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
+| `crates/bigmont-cli` | the `bigmont` binary: file formats, the tuning-cache file, the environment variables it reads (`env`), a blocking `Engine` over `policy::Hybrid` |
 | `crates/bigmont-wasm` | browser (wasm32) entry points over `megamath`; empty on native targets |
 | `web/` | browser test pages and generated kernels |
 | `docs/` | design document and measurements (`docs/results/`) |
@@ -34,6 +34,12 @@ cargo doc --workspace --no-deps --all-features                       # docs must
 Run fmt, clippy and test before proposing any change. There is no `benches/`
 directory; performance work uses the `bigmont tune` command and the examples
 under `crates/*/examples`.
+
+The library reads no environment variables: the binary (`bigmont_cli::env`), the tests and the examples (`crates/megamath/tests/common/gpu_env.rs`) read `BIGMONT_ADAPTER`, `BIGMONT_BACKEND`,
+`BIGMONT_INSTANCE_BACKENDS` and `BIGMONT_POLL_TIMEOUT_MS` and pass values in. The test hooks that simulate
+faulty devices (a device lost on demand, a wait that panics, kernels from caller-supplied source) exist only
+with the `fault-injection` cargo feature, which the crates' own tests turn on through a dev-dependency; with it
+off no public item mentions injection.
 
 GPU tests are **strict**: a missing adapter or capability fails the test.
 `BIGMONT_ALLOW_SKIP=1` turns that into a loud skip (used on CI runners without a

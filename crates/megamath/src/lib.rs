@@ -8,6 +8,7 @@
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
 //! - [`ntheory`]: number-theoretic procedures (modular exponentiation, as a Fermat test).
 //! - [`Error`]: why a problem-level call failed, by what the caller can do about it.
+//! - [`policy`]: [`policy::Hybrid`], which decides between the GPU and the CPU (and re-checks the GPU).
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
 //! - [`primality`]: the primality problem: [`primality::Verdict`], the [`primality::PrimalityTest`] trait
 //!   and its method [`primality::Fermat`].
@@ -18,6 +19,10 @@
 //! `executor::gpu::run_async` and the rest. Native callers run them with `pollster::block_on`; there are no
 //! blocking twins.
 
+// The unit tests share helpers with the integration tests (`tests/common`), which name this crate.
+#[cfg(test)]
+extern crate self as megamath;
+
 pub mod arith;
 mod error;
 pub mod executor;
@@ -26,6 +31,7 @@ mod limb32;
 mod limb32sq;
 pub mod ntheory;
 pub mod observe;
+pub mod policy;
 pub mod primality;
 mod reference;
 /// Limb schemes (radix-dependent host helpers) and device capabilities.

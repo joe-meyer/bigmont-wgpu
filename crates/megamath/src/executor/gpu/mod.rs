@@ -102,7 +102,7 @@ struct Health {
     /// Uncaptured error messages, oldest first (at most `MAX_RECORDED_ERRORS`).
     errors: Mutex<Vec<String>>,
     /// Test hook: the next wait's poll panics (see `Gpu::inject_poll_panic`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "fault-injection", not(target_arch = "wasm32")))]
     inject_poll_panic: AtomicBool,
     /// Tasks awaiting the device in a browser, woken when it is lost or poisoned (nothing there can
     /// block, and a lost device may never run the completion callback they wait for).
@@ -517,14 +517,15 @@ impl Gpu {
     /// gives up, poisons the `Gpu` and leaves the helper thread behind.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn wait(&self) -> Result<(), String> {
+        #[cfg(feature = "fault-injection")]
         if self.health.inject_poll_panic.swap(false, Ordering::SeqCst) {
             // Test hook (`inject_poll_panic`): what wgpu 30 does when the driver reports the device
             // lost during a wait.
-            return self.wait_with(|_, _| {
+            return self.wait_polling(|_, _| {
                 panic!("Error in Device::poll: Parent device is lost (injected by a test hook)")
             });
         }
-        self.wait_with(|device, timeout| {
+        self.wait_polling(|device, timeout| {
             device.poll(wgpu::PollType::Wait {
                 submission_index: None,
                 timeout: Some(timeout),
@@ -536,13 +537,14 @@ impl Gpu {
     /// wgpu 30 does on a real driver-side device loss (an NVIDIA Xid). Unlike `device.destroy()`,
     /// this takes the `catch_unwind` path of the wait. The real submitted work still runs.
     #[doc(hidden)]
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "fault-injection", not(target_arch = "wasm32")))]
     pub fn inject_poll_panic(&self) {
         self.health.inject_poll_panic.store(true, Ordering::SeqCst);
     }
 
     /// Test only: whether dropping this `Gpu` would leak its device (see the type docs).
     #[doc(hidden)]
+    #[cfg(feature = "fault-injection")]
     pub fn leaks_on_drop(&self) -> bool {
         self.health.leak_on_drop()
     }
@@ -551,8 +553,18 @@ impl Gpu {
     /// the helper thread exactly where `wait` runs `Device::poll`. Public for tests that need a poll
     /// which panics or never returns; everything else uses `wait`.
     #[doc(hidden)]
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "fault-injection", not(target_arch = "wasm32")))]
     pub fn wait_with(
+        &self,
+        poll: impl FnOnce(&wgpu::Device, Duration) -> Result<wgpu::PollStatus, wgpu::PollError>
+        + Send
+        + 'static,
+    ) -> Result<(), String> {
+        self.wait_polling(poll)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn wait_polling(
         &self,
         poll: impl FnOnce(&wgpu::Device, Duration) -> Result<wgpu::PollStatus, wgpu::PollError>
         + Send

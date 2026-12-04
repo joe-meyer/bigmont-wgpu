@@ -20,7 +20,7 @@
 //! Every ladder dispatch gets `fp = [first iteration, bits, words, role]`. The generated kernels
 //! ignore the role (`fp.w`): 0 for the primary computation on `x`, 1 for the tail recomputation's
 //! copy, 2 for the check's own passes (`A^(2^GEC_BLOCK)` and `2^(sum V)`). It lets a test that
-//! builds the runner from a mutated kernel ([`Runner::new_with_source_async`]) simulate a transient fault
+//! builds the runner from a mutated kernel simulate a transient fault
 //! in exactly one of these computations.
 
 use super::{Gpu, Kernel, Mode, guarded};
@@ -213,9 +213,10 @@ impl Runner {
     ///
     /// `fermat_wgsl` must follow the binding contract of [`KernelConfig::try_fermat_wgsl_for`]
     /// for `cfg` (bindings 0 to 5, the same instance layout and `fp` meaning; `fp.w` carries the
-    /// pass role described in the module docs). This is a seam for experiments and for simulating
-    /// faulty devices in tests; production code uses [`Runner::new_async`]. The kernel is compiled
-    /// for this runner alone and is not shared.
+    /// pass role described in the module docs). This is a seam for simulating faulty devices in
+    /// tests (feature `fault-injection`); production code uses [`Runner::new_async`]. The kernel is
+    /// compiled for this runner alone and is not shared.
+    #[cfg(feature = "fault-injection")]
     pub async fn new_with_source_async(
         gpu: &Gpu,
         cfg: KernelConfig,
@@ -612,8 +613,9 @@ impl Runner {
     /// [`Runner::enable_gec_async`] with a caller-supplied multiply source instead of the generated one.
     ///
     /// `mul_wgsl` must follow the binding contract of [`KernelConfig::try_mul_wgsl_for`] for this
-    /// runner's configuration (bindings 0 to 4). This is a seam for experiments and for simulating
-    /// faulty devices in tests. Does nothing when the check state already exists.
+    /// runner's configuration (bindings 0 to 4). This is a seam for simulating faulty devices in
+    /// tests (feature `fault-injection`). Does nothing when the check state already exists.
+    #[cfg(feature = "fault-injection")]
     pub async fn enable_gec_with_source_async(
         &mut self,
         gpu: &Gpu,

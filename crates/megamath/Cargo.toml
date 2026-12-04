@@ -6,6 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# Test hooks that simulate faulty devices and kernels: a device lost on demand, a wait that panics,
+# kernels built from caller-supplied source, `policy::Hybrid`'s injected losses. Off by default; with it
+# off no public item mentions injection. The tests turn it on (see the dev-dependency below).
+fault-injection = []
+
 [dependencies]
 bytemuck = { version = "1.25.2", features = ["derive"] }
 num-bigint = "0.5"
@@ -22,6 +28,9 @@ wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "60cef2be828e03ba54e2e159
 pollster = "1.0.3"
 
 [dev-dependencies]
+# This crate's own tests need the fault-injection hooks; a dev-dependency on itself turns the feature
+# on for them (and only for them).
+megamath = { path = ".", features = ["fault-injection"] }
 # Test ground truth (exact references and random generators); never used at run time.
 megamath-support = { path = "../megamath-support" }
 ash = "0.38"

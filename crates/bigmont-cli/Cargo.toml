@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# Test hooks (destroy the device on demand, a wait that panics, ...): see megamath's `fault-injection`.
+# Off by default; the tests turn it on through the dev-dependency below.
+fault-injection = ["megamath/fault-injection"]
+
 [dependencies]
 megamath = { path = "../megamath" }
 num-bigint = "0.5"
@@ -18,6 +23,8 @@ pollster = "1.0.3"
 wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "60cef2be828e03ba54e2e1598001b4625c0c2163" }
 
 [dev-dependencies]
+# The tests need the fault-injection hooks; a dev-dependency on this crate turns the feature on for them.
+bigmont-cli = { path = ".", features = ["fault-injection"] }
 # Test ground truth (exact references and random generators); never used at run time.
 megamath-support = { path = "../megamath-support" }
 

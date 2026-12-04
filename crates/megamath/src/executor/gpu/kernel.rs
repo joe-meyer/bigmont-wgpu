@@ -92,8 +92,9 @@ impl Kernel {
     /// [`Kernel::compile_async`] with a caller-supplied source instead of the generated one.
     ///
     /// `source` must follow the binding contract of the mode's generator for `cfg`. This is a seam for
-    /// experiments and for simulating faulty devices in tests; production code uses
+    /// simulating faulty devices in tests (feature `fault-injection`); production code uses
     /// [`Kernel::compile_async`] or [`Gpu::kernel_async`].
+    #[cfg(feature = "fault-injection")]
     pub async fn compile_with_source_async(
         gpu: &Gpu,
         cfg: KernelConfig,
@@ -279,8 +280,8 @@ impl Gpu {
     /// (the result is a clone of one compilation). Fails like [`Kernel::compile_async`]; a lost or
     /// poisoned device is an `Err` even when the kernel was compiled before.
     ///
-    /// Kernels from [`Kernel::compile_async`] and [`Kernel::compile_with_source_async`] are not
-    /// shared; the fault-injection seams in particular never reach this cache.
+    /// Kernels from [`Kernel::compile_async`] are not shared, and neither are kernels built from a
+    /// caller's own source.
     pub async fn kernel_async(&self, cfg: KernelConfig, mode: Mode) -> Result<Kernel, String> {
         Kernel::check(self, &cfg, mode)?;
         if let Some(kernel) = self.kernels.get(cfg, mode) {
