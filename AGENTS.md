@@ -15,11 +15,10 @@ It is a Cargo workspace (edition 2024):
 
 | Path | What |
 |---|---|
-| `crates/megamath-support` | ground truth for the tests: exact big-integer references and random generators (dev-only, never used at run time) |
-| `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`), the hybrid policy (`policy::Hybrid`: GPU first, CPU re-checks and fallback), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
-| `crates/bigmont-cli` | the `bigmont` binary: file formats, the tuning-cache file, the environment variables it reads (`env`), a blocking `Engine` over `policy::Hybrid` |
-| `crates/bigmont-wasm` | browser (wasm32) entry points over `megamath`; empty on native targets |
-| `web/` | browser test pages and generated kernels |
+| `tests/support` (`megamath-support`) | ground truth for the tests: exact big-integer references and random generators (dev-only, never used at run time) |
+| `megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`), the hybrid policy (`policy::Hybrid`: GPU first, CPU re-checks and fallback), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
+| `shells/cli` (`bigmont-cli`) | the `bigmont` binary: file formats, the tuning-cache file, the environment variables it reads (`env`), a blocking `Engine` over `policy::Hybrid` |
+| `tests/browser` (`bigmont-wasm`) | the browser harness: the pages (`pages/`), the `serve` binary that serves them and generates the kernels they compile (nothing generated is committed), and the wasm32 `Engine` that `rust.html` drives; unpublished |
 | `docs/` | design document and measurements (`docs/results/`) |
 
 ## Commands
@@ -33,14 +32,14 @@ cargo doc --workspace --no-deps --all-features                       # docs must
 
 Run fmt, clippy and test before proposing any change. There is no `benches/`
 directory; performance work uses the `bigmont tune` command and the examples
-under `crates/*/examples`. `cargo run --release -p megamath --example perf_guard -- --baseline
+under `megamath/examples`. `cargo run --release -p megamath --example perf_guard -- --baseline
 docs/results/perf-baseline.tsv` measures the Fermat method on the CPU and the GPU and reports
 regressions against the stored baseline (a report, not a gate: a busy machine is noisy; the baseline
-is only valid on the hardware it was measured on). `crates/megamath/tests/architecture.rs` fails when a
+is only valid on the hardware it was measured on). `megamath/tests/architecture.rs` fails when a
 module imports from a layer above it: new modules need a layer in its `RANKS`, and its
 `KNOWN_INVERSIONS` list only shrinks.
 
-The library reads no environment variables: the binary (`bigmont_cli::env`), the tests and the examples (`crates/megamath/tests/common/gpu_env.rs`) read `BIGMONT_ADAPTER`, `BIGMONT_BACKEND`,
+The library reads no environment variables: the binary (`bigmont_cli::env`), the tests and the examples (`megamath/tests/common/gpu_env.rs`) read `BIGMONT_ADAPTER`, `BIGMONT_BACKEND`,
 `BIGMONT_INSTANCE_BACKENDS` and `BIGMONT_POLL_TIMEOUT_MS` and pass values in. The test hooks that simulate
 faulty devices (a device lost on demand, a wait that panics, kernels from caller-supplied source) exist only
 with the `fault-injection` cargo feature, which the crates' own tests turn on through a dev-dependency; with it
@@ -51,7 +50,7 @@ GPU tests are **strict**: a missing adapter or capability fails the test.
 GPU); `BIGMONT_SKIP_LOG=FILE` also appends each skip to FILE (delete it before a run you
 want to count), which CI summarises. A new GPU-dependent test skips through the helper in
 its crate's `tests/common/mod.rs`, never with an inline `eprintln!("SKIP ...")`, so the
-skip is counted; the log writer itself lives once, in `crates/megamath/tests/common/skip_log.rs`. `BIGMONT_ADAPTER=SUBSTR` and `BIGMONT_BACKEND=Vulkan|Dx12|...` pick the
+skip is counted; the log writer itself lives once, in `megamath/tests/common/skip_log.rs`. `BIGMONT_ADAPTER=SUBSTR` and `BIGMONT_BACKEND=Vulkan|Dx12|...` pick the
 device. Always run the suite with `--test-threads=1`. CI runs it with
 `cargo nextest run --workspace --all-features --no-fail-fast` (plus `cargo test --doc`),
 configured serial in `.config/nextest.toml`: each test gets its own process and a
@@ -78,8 +77,8 @@ keeps working and stays the documented local command.
 - **PRs that can change behaviour state what they were tested on and what they
   were not.** Every PR keeps all sections of the PR template (CI checks that they
   are there) and ticks one box per vendor in "Tested on". CI (`tested-on.yml`)
-  requires at least one vendor "tested" when a PR touches `crates/*/src`, Cargo
-  manifests or non-markdown files in `web/`. If testing truly cannot matter for
+  requires at least one vendor "tested" when a PR touches `megamath/src`, `shells/*/src`, Cargo
+  manifests or non-markdown files in `tests/browser/pages/`. If testing truly cannot matter for
   such a PR, tick "n/a" for every vendor: it passes, but CI flags it for
   maintainers to scrutinize. Docs-only and CI-only PRs just tick "n/a". List the
   GPUs/vendors, drivers and OS/backends you ran the tests (and benchmarks, if
@@ -88,10 +87,10 @@ keeps working and stays the documented local command.
   the gaps. Fill in the "Tested on" section of the PR template; "untested" is an
   acceptable answer, a silent omission is not. Never claim coverage you didn't run.
 - **Test in a browser whenever the change can reach one.** A change to `megamath`,
-  the 13-bit kernel generators (`unrolled.rs`), `bigmont-wasm`, anything in `web/`, or the
+  the 13-bit kernel generators (`unrolled.rs`), `tests/browser`, or the
   pinned wgpu can behave differently under WebGPU, and CI's `wasm-check` only compiles for
   wasm32, it never runs anything. Before opening the PR, build and serve as described in
-  `web/README.md` ("The Rust engine in the browser") and run `rust.html` (the real Rust
+  `tests/browser/README.md` and run `rust.html` (the real Rust
   runner against a BigInt oracle) in a WebGPU browser with subgroup support, plus
   `fermat.html` when kernels changed. The in-app browser pane or Claude in Chrome will do if
   your session has one. Put the browser, version and OS in the "Browser" row of "Tested on"

@@ -180,7 +180,7 @@ jobs:
 
   # The engine must keep compiling for the browser (wasm32 + WebGPU). This only
   # checks that it builds: running on a GPU in a browser needs a wgpu fix and a
-  # real browser, see web/README.md.
+  # real browser, see tests/browser/README.md.
   wasm-check:
     runs-on: ubuntu-latest
     timeout-minutes: 20

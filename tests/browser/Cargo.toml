@@ -1,0 +1,24 @@
+[package]
+name = "bigmont-wasm"
+description = "Browser (wasm32 + WebGPU) test harness: pages, generated kernels, the wasm entry points"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+megamath = { path = "../../megamath" }
+
+# The wasm entry points exist only on wasm32.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+num-bigint = "0.5"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+[[bin]]
+name = "serve"
+path = "src/bin/serve.rs"

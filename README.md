@@ -108,7 +108,7 @@ since neither computation can then be trusted. On the CPU the check adds two mul
 40 squarings plus the `2^(sum V)` ladder per candidate, and runs the last `(bits - 1) % 40` iterations twice; its cost
 was not measured.
 
-How the detector is tested: the runner tests (`crates/megamath/tests/gec.rs`) build the runner from mutated
+How the detector is tested: the runner tests (`megamath/tests/gec.rs`) build the runner from mutated
 kernel sources that simulate a faulty device, and the real runner, kernels and host comparison run on top of them. The
 simulated faults are a flipped register mid-block and in the tail, a flipped bit arriving from a load at a dispatch
 start, a faulty multiply unit, corrupted memory cells (the modulus, `-n^-1` and the exponent), and a modulus that is
@@ -116,7 +116,7 @@ wrong on every load while the buffer is intact. Each must alarm exactly the hit 
 included, and a fault condition that never fires must leave the run clean. The algorithm is also checked against a CPU
 model in `megamath-support`, and the engine's handling of an alarm (counted, never re-checked, never overruled) is
 unit-tested without a GPU. The CPU check (`megamath::ntheory::modexp::fermat_base2_gec`) is written over a small arithmetic trait, and
-its tests (`crates/megamath/tests/cpu.rs`) run it on a wrapper of the real arithmetic that corrupts the output of one
+its tests (`megamath/tests/cpu.rs`) run it on a wrapper of the real arithmetic that corrupts the output of one
 chosen operation: in a block, at a block boundary, in either tail computation and in the final check. Every such fault
 must alarm, a hit probable prime included, and a fault position past the end must leave the run clean.
 
@@ -147,19 +147,19 @@ per figure, so this README does not quote them.
 
 ## In a browser
 
-`web/fermat.html` runs the generated 13-bit Fermat kernels from JavaScript and checks every verdict against a BigInt
-oracle. `web/rust.html` does the same through the Rust engine itself: `megamath` compiles to wasm32 (async API,
-13-bit scheme only, no autotuner yet) and `bigmont-wasm` exposes it to the page. The engine currently depends on wgpu at a trunk commit, because the
-browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx-rs/wgpu#10265 (not in the 30.0.2 release). See [`web/README.md`](web/README.md).
+`tests/browser/pages/fermat.html` runs the generated 13-bit Fermat kernels from JavaScript and checks every verdict against a BigInt
+oracle. `rust.html` in the same folder does the same through the Rust engine itself: `megamath` compiles to wasm32 (async API,
+13-bit scheme only, no autotuner yet) and `tests/browser` exposes it to the page. The engine currently depends on wgpu at a trunk commit, because the
+browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx-rs/wgpu#10265 (not in the 30.0.2 release). See [`tests/browser/README.md`](tests/browser/README.md).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `crates/megamath-support` | ground truth for the tests: exact big-integer references and random generators (dev-only) |
-| `crates/megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling, the autotuner (`tune`) and self-test (`validate`), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
-| `crates/bigmont-cli` | the `bigmont` driver: file formats, the tuning-cache file, the engine that buckets and cross-checks |
-| `web/` | browser test pages and generated kernels |
+| `tests/support` | ground truth for the tests: exact big-integer references and random generators (dev-only) |
+| `megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling, the autotuner (`tune`) and self-test (`validate`), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
+| `shells/cli` | the `bigmont` driver: file formats, the tuning-cache file, the engine that buckets and cross-checks |
+| `tests/browser` | the browser harness: test pages, a server that generates the kernels they run, and the wasm entry points |
 | `docs/` | design document and measurements (`docs/results/`) |
 
 ## Testing

@@ -14,14 +14,14 @@ Keep every section of this template (CI checks that they are there).
 For each vendor tick exactly one box. If you tick "tested", replace the <...>
 after the colon with the GPU model, driver and OS/backend you ran on.
 
-Required (checked by CI) when the PR touches crates/*/src, Cargo manifests or
-browser kernels in web/: at least one vendor "tested". If testing really cannot
+Required (checked by CI) when the PR touches megamath/src, shells/*/src, Cargo manifests or
+browser pages in tests/browser/pages/: at least one vendor "tested". If testing really cannot
 matter for such a PR (a pure refactor, a doc comment), tick "n/a" for every vendor:
 that passes, but CI flags it so a maintainer looks closer. Docs-only and CI-only PRs
 just tick "n/a".
 
 Browser: if the change can reach a browser (megamath, the 13-bit kernel
-generators, bigmont-wasm, web/, the wgpu pin), run the pages in web/ in a WebGPU
+generators, tests/browser, the wgpu pin), run the pages in tests/browser/pages/ in a WebGPU
 browser (see AGENTS.md) and tick "tested" with the browser, version and OS. Tick
 "not tested" if you could not, and "n/a" only if the change cannot reach a browser
 (that is flagged for maintainers too).

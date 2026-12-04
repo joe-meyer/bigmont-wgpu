@@ -28,16 +28,19 @@ REQUIRED_SECTIONS = ["What and why", "Tested on", "Checklist", "AI assistance"]
 
 # Paths that can change behaviour on a GPU, and so need vendor coverage noted.
 REQUIRED_PATTERNS = [
-    r"^crates/[^/]+/src/",  # engine, kernels, autotuner, CPU backend
-    r"^crates/[^/]+/Cargo\.toml$",  # dependency changes (for example wgpu)
+    r"^(megamath|shells/[^/]+|tests/browser)/src/",  # engine, kernels, autotuner, CPU backend, shells, browser harness
+    r"^(megamath|shells/[^/]+|tests/[^/]+)/Cargo\.toml$",  # dependency changes (for example wgpu)
     r"^Cargo\.(toml|lock)$",
 ]
 
 # Paths whose code, or whose dependencies, also run in a browser (WebGPU).
 BROWSER_PATTERNS = [
-    r"^crates/(megamath|bigmont-wasm)/",
+    r"^(megamath|tests/browser)/",
     r"^Cargo\.(toml|lock)$",
 ]
+
+# The browser pages (the harness serves them; the kernels they run are generated, not committed).
+BROWSER_PAGES = "tests/browser/pages/"
 
 VENDORS = ["NVIDIA", "AMD", "Intel", "Apple", "Software", "Browser"]
 RESULTS = {"tested": "tested", "not tested": "not tested", "untested": "not tested", "n/a": "n/a", "na": "n/a"}
@@ -60,14 +63,14 @@ PLACEHOLDER = re.compile(r"<[^<>]*>")
 def requires_section(path: str) -> bool:
     if any(re.search(p, path) for p in REQUIRED_PATTERNS):
         return True
-    # Browser kernels and pages, but not the web README.
-    return path.startswith("web/") and not path.endswith(".md")
+    # Browser pages, but not the browser README.
+    return path.startswith(BROWSER_PAGES) and not path.endswith(".md")
 
 
 def reaches_browser(path: str) -> bool:
     if any(re.search(p, path) for p in BROWSER_PATTERNS):
         return True
-    return path.startswith("web/") and not path.endswith(".md")
+    return path.startswith(BROWSER_PAGES) and not path.endswith(".md")
 
 
 def strip_comments(text: str) -> str:
@@ -201,7 +204,7 @@ def validate(body: str, files: list[str]) -> tuple[list[str], list[str]]:
     ):
         warnings.append(
             "Browser is marked n/a, but this PR changes code a browser runs "
-            "(megamath, bigmont-wasm, web/ or a dependency). Maintainers: "
+            "(megamath, tests/browser or a dependency). Maintainers: "
             "check that it cannot reach a browser, or ask for a browser run."
         )
     return errors, warnings
