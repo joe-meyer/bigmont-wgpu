@@ -80,7 +80,7 @@ fn candidates(dir: &Path) -> PathBuf {
         .map(|_| random_odd_modulus(&mut rng, 1019))
         .collect();
     let p = dir.join("cand.bin");
-    formats::write_candidates(&p, 1024, &ns).unwrap();
+    formats::write_candidates(&p, &ns).unwrap();
     p
 }
 
@@ -259,7 +259,7 @@ fn limbs_32_runs_a_candidate_file_and_writes_the_expected_verdicts() {
         String::from_utf8_lossy(&out.stderr)
     );
     let file = formats::read_candidates(&cand).unwrap();
-    let (_, got) = formats::read_verdicts(&verdict).unwrap();
+    let got = formats::read_verdicts(&verdict).unwrap().codes;
     let want: Vec<u8> = file
         .numbers
         .iter()
@@ -335,8 +335,6 @@ use bigmont_cli::early_exit::schedule;
 use std::io::{BufRead, BufReader, Read};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
-
-const EE_BITS: u32 = 192;
 
 /// Candidates grouped into ks by a sizes list, with the plain (no early exit) verdicts of the oracle.
 struct Data {
@@ -436,7 +434,7 @@ fn s_max(sizes: &[u32]) -> u32 {
 /// A scratch directory holding `cand.bin` and `sizes.bin` for `d`.
 fn ee_dir(tag: &str, d: &Data) -> PathBuf {
     let dir = tmp_dir(tag);
-    formats::write_candidates(&dir.join("cand.bin"), EE_BITS, &d.ns).unwrap();
+    formats::write_candidates(&dir.join("cand.bin"), &d.ns).unwrap();
     formats::write_sizes(&dir.join("sizes.bin"), &d.sizes).unwrap();
     dir
 }
@@ -464,13 +462,24 @@ fn ok(out: &Output) {
     );
 }
 
+/// The verdict codes of a results file. The tests model a skipped position as the byte 3, so the
+/// `Skipped` status (254) is shown that way; the results are also checked to answer `cand.bin`.
 fn verdicts_of(path: &Path) -> Vec<u8> {
-    let (bits, v) = formats::read_verdicts(path).unwrap();
-    assert_eq!(
-        bits, EE_BITS,
-        "the verdict header carries the candidates' container width"
-    );
-    v
+    let results = formats::read_verdicts(path).unwrap();
+    if let Some(dir) = path.parent()
+        && let Ok(cand) = formats::read_candidates(&dir.join("cand.bin"))
+        && cand.numbers.len() == results.codes.len()
+    {
+        assert_eq!(
+            results.batch_hash, cand.hash,
+            "the results name the candidates they answer"
+        );
+    }
+    results
+        .codes
+        .into_iter()
+        .map(|c| if c == 254 { 3 } else { c })
+        .collect()
 }
 
 /// The `key=value` fields of the `g1_fermat[EE]:` line.
@@ -561,8 +570,8 @@ fn bins_list_with_crlf_equals_the_concatenation_run_as_one_file() {
     let dir = ee_dir("ee-bins", &d);
     // Split in the middle of a k on purpose: the files are one array.
     let cut = d.ns.len() / 3 + 1;
-    formats::write_candidates(&dir.join("a.bin"), EE_BITS, &d.ns[..cut]).unwrap();
-    formats::write_candidates(&dir.join("b.bin"), EE_BITS, &d.ns[cut..]).unwrap();
+    formats::write_candidates(&dir.join("a.bin"), &d.ns[..cut]).unwrap();
+    formats::write_candidates(&dir.join("b.bin"), &d.ns[cut..]).unwrap();
     let list = format!(
         "{}  \r\n\r\n{}\r\n",
         s(&dir.join("a.bin")),
@@ -592,33 +601,26 @@ fn bins_list_with_crlf_equals_the_concatenation_run_as_one_file() {
 }
 
 #[test]
-fn marker_chunk_and_growth_change_the_output_as_the_semantics_require() {
+fn chunk_and_growth_change_the_output_as_the_semantics_require() {
     let d = mixed();
     let dir = ee_dir("ee-flags", &d);
     let sizes = s(&dir.join("sizes.bin")).to_string();
     let top = s_max(&d.sizes);
 
-    // (flags, chunk, growth, marker)
-    let cases: [(&[&str], i32, f64, u8); 5] = [
-        (&["--marker", "7"], 6, 1.15, 7),
-        (&["--marker", "4"], 6, 1.15, 4),
-        (&["--chunk", "1", "--growth", "1.0"], 1, 1.0, 3),
-        (
-            &["--chunk", "2", "--growth", "1.0", "--marker", "255"],
-            2,
-            1.0,
-            255,
-        ),
-        (&["--chunk", "0", "--growth", "1.5"], 0, 1.5, 3), // chunk <= 0 steps by one position at a time
+    // (flags, chunk, growth); a skipped position is shown as 3 by `verdicts_of`
+    let cases: [(&[&str], i32, f64); 4] = [
+        (&[], 6, 1.15),
+        (&["--chunk", "1", "--growth", "1.0"], 1, 1.0),
+        (&["--chunk", "2", "--growth", "1.0"], 2, 1.0),
+        (&["--chunk", "0", "--growth", "1.5"], 0, 1.5), // chunk <= 0 steps by one position at a time
     ];
-    for (i, (flags, chunk, growth, marker)) in cases.iter().enumerate() {
+    for (i, (flags, chunk, growth)) in cases.iter().enumerate() {
         let mut args = vec!["--ee", sizes.as_str()];
         args.extend_from_slice(flags);
         let name = format!("o{i}.bin");
         let out = ee_run(&dir, &name, &args);
         ok(&out);
-        let (want, tested, waves) =
-            model(&d.plain, &d.sizes, &schedule(*chunk, *growth, top), *marker);
+        let (want, tested, waves) = model(&d.plain, &d.sizes, &schedule(*chunk, *growth, top), 3);
         assert_eq!(verdicts_of(&dir.join(&name)), want, "{flags:?}");
         let sum = summary(&out);
         assert_eq!(field(&sum, "tested"), tested.to_string(), "{flags:?}");
@@ -666,8 +668,11 @@ fn the_summary_line_has_the_documented_format_and_the_independently_computed_wav
     let (want_v, tested, waves) = model(&d.plain, &d.sizes, &schedule(6, 1.15, s_max(&d.sizes)), 3);
     let count = d.ns.len();
     let prp = want_v.iter().filter(|&&v| v == 1).count();
+    // The container is the widest number's limbs: 32-bit limbs, no padding to a declared width.
+    let widest = d.ns.iter().map(|n| n.bits()).max().unwrap_or(0);
+    let container = widest.div_ceil(32) * 32;
     let head = format!(
-        "g1_fermat[EE]: bits={EE_BITS} count={count} ks={} tested={tested} ({:.3}) waves={waves} | ",
+        "g1_fermat[EE]: bits={container} count={count} ks={} tested={tested} ({:.3}) waves={waves} | ",
         d.sizes.len(),
         tested as f64 / count as f64
     );
@@ -718,10 +723,9 @@ fn ee_input_errors_exit_2_with_a_message_and_leave_no_output() {
     };
 
     fails(&cand, &["--bins"], "--bins requires --ee");
-    fails(&cand, &["--ee", &sizes, "--marker", "256"], "--marker");
-    // 0, 1 and 2 are verdict bytes; a skipped position carrying one would read as a real verdict.
-    for m in ["0", "1", "2"] {
-        fails(&cand, &["--ee", &sizes, "--marker", m], "verdict bytes");
+    // A skipped position is a status of the results file now, not a byte, so the flag is refused.
+    for m in ["3", "7", "256"] {
+        fails(&cand, &["--ee", &sizes, "--marker", m], "--marker is gone");
     }
     fails(&cand, &["--ee", &sizes, "--chunk", "many"], "--chunk");
     fails(&cand, &["--ee", &sizes, "--growth", "nan"], "--growth");
@@ -742,25 +746,48 @@ fn ee_input_errors_exit_2_with_a_message_and_leave_no_output() {
     fails(&cand, &["--ee", s(&dir.join("short.bin"))], "short.bin");
     fails(&cand, &["--ee", s(&dir.join("absent.bin"))], "absent.bin");
 
-    // A missing candidate file, directly and through a list; mixed container widths; an empty list.
+    // A missing candidate file, directly and through a list; an older-format file; an empty list.
     let absent = s(&dir.join("nope.bin")).to_string();
     fails(&absent, &["--ee", &sizes], "nope.bin");
-    std::fs::write(dir.join("missing.txt"), format!("{cand}\n{absent}\n")).unwrap();
+    std::fs::write(
+        dir.join("missing.txt"),
+        format!(
+            "{cand}
+{absent}
+"
+        ),
+    )
+    .unwrap();
     fails(
         s(&dir.join("missing.txt")),
         &["--bins", "--ee", &sizes],
         "nope.bin",
     );
-    formats::write_candidates(&dir.join("wide.bin"), EE_BITS + 32, &d.ns[..1]).unwrap();
+    let mut old = Vec::new();
+    old.extend_from_slice(b"G2C1");
+    old.extend_from_slice(&64u32.to_le_bytes());
+    old.extend_from_slice(&1u64.to_le_bytes());
+    old.extend_from_slice(&[7, 0, 0, 0, 0, 0, 0, 0]);
+    std::fs::write(dir.join("old.bin"), old).unwrap();
+    fails(
+        s(&dir.join("old.bin")),
+        &["--ee", &sizes],
+        "G2C1 candidate file",
+    );
     std::fs::write(
         dir.join("mixed.txt"),
-        format!("{cand}\n{}\n", s(&dir.join("wide.bin"))),
+        format!(
+            "{cand}
+{}
+",
+            s(&dir.join("old.bin"))
+        ),
     )
     .unwrap();
     fails(
         s(&dir.join("mixed.txt")),
         &["--bins", "--ee", &sizes],
-        "mixed bits",
+        "old.bin",
     );
     std::fs::write(dir.join("empty.txt"), "\r\n  \r\n").unwrap();
     fails(
@@ -776,7 +803,7 @@ fn ee_input_errors_exit_2_with_a_message_and_leave_no_output() {
 #[test]
 fn a_demanded_gpu_that_is_missing_fails_even_with_no_candidates() {
     let dir = tmp_dir("ee-empty-gpu");
-    formats::write_candidates(&dir.join("cand.bin"), EE_BITS, &[]).unwrap();
+    formats::write_candidates(&dir.join("cand.bin"), &[]).unwrap();
     formats::write_sizes(&dir.join("sizes.bin"), &[]).unwrap();
     let (cand, sizes, out) = (
         s(&dir.join("cand.bin")).to_string(),
@@ -1107,7 +1134,7 @@ fn a_gec_run_writes_the_same_verdicts_as_a_plain_run() {
                 String::from_utf8_lossy(&out.stderr)
             );
         }
-        files.push(formats::read_verdicts(&verdict).unwrap().1);
+        files.push(formats::read_verdicts(&verdict).unwrap().codes);
     }
     assert_eq!(files[0], files[1]);
     let _ = std::fs::remove_dir_all(dir);
@@ -1134,7 +1161,7 @@ fn a_cpu_gec_run_writes_the_same_verdicts_as_a_plain_run_and_reports_no_alarms()
         assert_eq!(code(&out), Some(0), "{err}");
         assert!(err.contains("GEC alarms 0"), "{err}");
         assert!(err.contains("(gpu 0, cpu 80)"), "{err}");
-        files.push(formats::read_verdicts(&verdict).unwrap().1);
+        files.push(formats::read_verdicts(&verdict).unwrap().codes);
     }
     assert_eq!(files[0], files[1]);
     assert_eq!(files[0].len(), 80);

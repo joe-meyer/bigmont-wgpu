@@ -1,13 +1,14 @@
-//! `bigmont`: tests candidate files and writes verdict files, a drop-in for an existing CUDA-based Fermat driver.
+//! `bigmont`: tests candidate files (MEGAMATH batches) and writes verdict files (MEGAMATH results, codebook
+//! `primality/v1`, linked to the candidates by their hash).
 //!
 //!   bigmont CAND VERDICT [engine flags] [--gec]
-//!   bigmont CAND|LIST VERDICT --ee SIZES [--bins] [--chunk N] [--growth F] [--marker N] [engine flags]
+//!   bigmont CAND|LIST VERDICT --ee SIZES [--bins] [--chunk N] [--growth F] [engine flags]
 //!   bigmont canary CAND EXPECTED [engine flags]
 //!   bigmont tune [--bits N] [--limbs auto|13|32] [--adapter S] [--vk-backend S] [--device N] [--cache PATH | --no-cache]
 //!
 //! Early exit (`--ee SIZES`): the candidates are grouped into "k"s by a `G2S1` sizes file and tested in
 //! waves; a k that yields a probable prime is retired and its remaining candidates are skipped (their
-//! verdict byte is `--marker`, 3 to 255, default 3). With `--bins`, the first argument is a text file listing
+//! status in the results file is `Skipped`). With `--bins`, the first argument is a text file listing
 //! candidate files (one path per line) that are concatenated. `--lock FILE` serialises the GPU phase
 //! between processes (an exclusive lock taken after the inputs are read, released before the output is
 //! written; in plain mode it surrounds the engine run).
@@ -44,7 +45,7 @@ const CHUNK: usize = 1 << 15;
 const USAGE: &str = "usage: bigmont CAND VERDICT [--backend auto|gpu|cpu] [--adapter SUBSTR] [--vk-backend SUBSTR] [--device N]
                     [--limbs auto|13|32] [--retune] [--cache PATH | --no-cache] [--verify-rate N] [--repeat N] [--lock FILE]
                     [--gec]
-                    [--ee SIZES [--bins] [--chunk N] [--growth F] [--marker N]]
+                    [--ee SIZES [--bins] [--chunk N] [--growth F]]
        bigmont canary CAND EXPECTED [same engine flags]
        bigmont tune [--bits N] [--limbs auto|13|32] [--adapter SUBSTR] [--vk-backend SUBSTR] [--device N] [--cache PATH | --no-cache]
 error check: --gec runs every Fermat test with the Gerbicz error check (off by default), on the GPU and on the CPU
@@ -52,8 +53,10 @@ error check: --gec runs every Fermat test with the Gerbicz error check (off by d
               whose computation fails the check gets verdict byte 2 (neither composite nor probable prime; retest
               it) and is counted as a GEC alarm in the summary. Not covered: the final copy of the result back to
               the host when (bits - 1) is a multiple of 40 (no tail recomputation runs for that length).
+files:       CAND is a MEGAMATH batch file and VERDICT a MEGAMATH results file (see megamath::io), which names the
+              candidates it answers by hash and carries a checksum. The older G2C1 and G2V1 files are not read or written.
 early exit:  --ee SIZES (a G2S1 file) tests the candidates in waves and skips the rest of a k once one candidate is a probable
-              prime; skipped verdict bytes are --marker (3-255, default 3). --bins reads CAND as a text file listing
+              prime; a skipped position has the status Skipped in the results. --bins reads CAND as a text file listing
               candidate files (one per line), tested as one concatenated array; it needs --ee. The first wave covers
               --chunk positions per k (default 6), each later wave --growth times more (default 1.15; 1.0 = constant;
               a --chunk of 0 or less steps one position at a time whatever the growth).
@@ -86,7 +89,6 @@ struct Args {
     bins: bool,
     chunk: i32,
     growth: f64,
-    marker: u8,
     /// `--lock FILE`.
     lock: Option<PathBuf>,
 }
@@ -115,7 +117,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         bins: false,
         chunk: 6,
         growth: 1.15,
-        marker: 3,
         lock: None,
     };
     let mut it = raw.iter();
@@ -127,6 +128,11 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         if !flag.starts_with("--") {
             a.positional.push(arg.clone());
             continue;
+        }
+        if flag == "--marker" {
+            return Err(usage_err(
+                "--marker is gone: a skipped position has the status Skipped in the results file, not a byte",
+            ));
         }
         if UNSUPPORTED.contains(&flag) {
             return Err(format!("bigmont: {flag} is not supported yet"));
@@ -168,7 +174,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 | "--ee"
                 | "--chunk"
                 | "--growth"
-                | "--marker"
         ) {
             return Err(usage_err(format!("unknown flag {flag}")));
         }
@@ -210,20 +215,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 if !a.growth.is_finite() {
                     return Err(usage_err(format!(
                         "--growth must be a finite number, not {value:?}"
-                    )));
-                }
-            }
-            "--marker" => {
-                a.marker = value.parse().map_err(|_| {
-                    usage_err(format!(
-                        "--marker must be a whole number from 3 to 255, not {value:?}"
-                    ))
-                })?;
-                // 0, 1 and 2 are verdict bytes (composite, probable prime, Gerbicz alarm): a skipped
-                // position carrying one would read as a real verdict. The CUDA driver refuses them too.
-                if a.marker < 3 {
-                    return Err(usage_err(format!(
-                        "--marker must be at least 3 (0, 1 and 2 are verdict bytes), not {value:?}"
                     )));
                 }
             }
@@ -401,7 +392,7 @@ fn cmd_verdicts(a: Args) -> Result<ExitCode, String> {
         Err(e) => return Ok(e.report()),
     };
     drop(lock);
-    formats::write_verdicts(verdict.as_ref(), file.bits, &run.verdicts)?;
+    formats::write_verdicts(verdict.as_ref(), file.hash, &run.verdicts)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -444,7 +435,13 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
     if let Err(m) = engine.require_backend() {
         return Ok(RunError::Config(m).report());
     }
-    let out = match run_waves(&mut engine, &file.numbers, &sizes, &bounds, a.marker) {
+    let out = match run_waves(
+        &mut engine,
+        &file.numbers,
+        &sizes,
+        &bounds,
+        formats::SKIPPED_BYTE,
+    ) {
         Ok(out) => out,
         Err(m) => return Ok(RunError::Failed(m).report()),
     };
@@ -453,7 +450,7 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
     // The GPU phase is over: free the engine's GPU memory, then let the next process start its waves.
     drop(engine);
     drop(lock);
-    formats::write_verdicts(verdict.as_ref(), file.bits, &out.verdicts)?;
+    formats::write_verdicts(verdict.as_ref(), file.hash, &out.verdicts)?;
     let count = file.numbers.len() as u64;
     let fraction = if count == 0 {
         0.0
@@ -489,7 +486,13 @@ fn cmd_canary(a: Args) -> Result<ExitCode, String> {
         return Err(usage_err("expected CAND and EXPECTED"));
     };
     let file = formats::read_candidates(cand.as_ref())?;
-    let (_, want) = formats::read_verdicts(expected.as_ref())?;
+    let expected_file = formats::read_verdicts(expected.as_ref())?;
+    if expected_file.batch_hash != file.hash {
+        return Err(format!(
+            "bigmont: {expected} answers other candidates than {cand}: its batch hash does not match"
+        ));
+    }
+    let want = expected_file.codes;
     if let Some(msg) = canary::length_failure(file.numbers.len(), want.len()) {
         eprintln!("bigmont: canary FAILED: {msg}");
         return Ok(ExitCode::from(1));

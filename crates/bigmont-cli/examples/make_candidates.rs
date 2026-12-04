@@ -1,6 +1,6 @@
-//! Writes a `G2C1` candidate file for smoke tests: `COUNT` random odd numbers of `--bits N` bits
-//! (default 2,029, in a 2,048-bit container; in general the next multiple of 32), then 3 probable
-//! primes (small-prime filter plus the CPU Fermat test).
+//! Writes a candidate file (a `megamath::io::Batch` of 32-bit limbs) for smoke tests: `COUNT` random odd
+//! numbers of `--bits N` bits (default 2,029, which take 64 limbs), then 3 probable primes (small-prime
+//! filter plus the CPU Fermat test).
 //!
 //!   cargo run --release -p bigmont-cli --example make_candidates -- [--bits N] COUNT SEED OUT.bin
 
@@ -46,11 +46,9 @@ fn main() {
         numbers.push(n);
         found += 1;
     }
-    let container = bits.div_ceil(32) * 32;
-    bigmont_cli::formats::write_candidates(Path::new(out), container, &numbers)
-        .expect("write candidate file");
+    bigmont_cli::formats::write_candidates(Path::new(out), &numbers).expect("write candidate file");
     eprintln!(
-        "wrote {} candidates ({count} random + 3 probable primes, {bits} bits, {container}-bit container) to {out}",
+        "wrote {} candidates ({count} random + 3 probable primes, {bits} bits) to {out}",
         numbers.len()
     );
 }

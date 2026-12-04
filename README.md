@@ -26,9 +26,11 @@ This project exists to make that work run on all of them from one code base, and
 - **Measured, not assumed.** Which kernel shape is fastest differs by GPU, driver and generation, so the autotuner
   measures on the actual device and verifies each candidate against a CPU reference before using it.
 - **A CPU path that always works.** With no usable GPU the pure-Rust backend gives the same verdicts.
-- **Compatible with existing tooling.** The `bigmont` driver reads and writes `G2C1` candidate files and `G2V1`
-  verdict files, a binary format used by an existing CUDA-based search pipeline, so it can replace that pipeline's
-  Fermat driver without changing the rest.
+- **One documented file format.** The `bigmont` driver reads candidate files and writes verdict files in the library's
+  own container (`megamath::io`: `Batch` and `Results`, magic `MEGAMATH`, a checksum, and a hash that ties the verdicts to
+  the candidates they answer). The `G2C1` and `G2V1` files of the CUDA-based pipeline this driver was first built to
+  replace are no longer read or written, so that pipeline's feeders have to adapt (the verdict codes are unchanged:
+  0 composite, 1 probable prime, 2 retest).
 
 Raw speed matters, but it comes second: where portability and speed conflict, portability wins.
 
@@ -36,10 +38,11 @@ Raw speed matters, but it comes second: where portability and speed conflict, po
 
 - The engine (`megamath`, `Runner::fermat_async`) takes plain big integers and returns Fermat verdicts. The `bigmont`
   command-line driver is one ready-made front end on top of it.
-- The driver also implements the in-driver early-exit interface (`--bins`, `--ee SIZES`, `--chunk`, `--growth`, `--marker`,
-  `--lock`) used by the existing CUDA pipeline's feeders: candidates are grouped into ks, tested in waves, and a k stops at its
-  first probable prime. Its output is byte-identical to the CUDA driver's on that pipeline's own fixtures (see
-  [`docs/results/2026-11-25-early-exit-validation.md`](docs/results/2026-11-25-early-exit-validation.md));
+- The driver also implements the in-driver early-exit interface (`--bins`, `--ee SIZES`, `--chunk`, `--growth`, `--lock`)
+  of the existing CUDA pipeline's feeders: candidates are grouped into ks, tested in waves, and a k stops at its first
+  probable prime; a position that was never tested has the status `Skipped` in the results (the old `--marker` byte is
+  gone). Its verdicts equalled the CUDA driver's on that pipeline's own fixtures when it still wrote that pipeline's
+  files (see [`docs/results/2026-11-25-early-exit-validation.md`](docs/results/2026-11-25-early-exit-validation.md));
   it is much slower at start-up for now (issue #21).
 - Runs the base-2 Fermat test with cooperative Montgomery arithmetic: several GPU lanes share one number, using
   subgroup shuffles for the cross-lane work, written in WGSL.
@@ -75,7 +78,7 @@ target/release/bigmont cand.bin verdict.bin
 # Same, with a known-answer check against an expected verdict file
 target/release/bigmont canary cand.bin expected.bin
 
-# Make a test file of random odd 2,029-bit numbers plus a few probable primes
+# Make a candidate file of random odd 2,029-bit numbers plus a few probable primes
 cargo run --release -p bigmont-cli --example make_candidates -- --bits 2029 131072 7 cand.bin
 ```
 
@@ -181,7 +184,7 @@ The first use is prime-gap searching. The cooperative kernel design is shaped af
 generated WGSL; the tests compare them with independent big-integer references.
 
 The `bigmont` driver follows the contract of [Beacon](https://github.com/djuk8/beacon)'s `g1_fermat_v3` CUDA driver
-(the candidate and verdict file formats, the exit codes, the verdict byte for a Gerbicz alarm), and Beacon's
+(the exit codes, the verdict byte for a Gerbicz alarm, the early-exit flags), and Beacon's
 implementation is the baseline we compare correctness and throughput against. Thanks to its author, djuk8, for
 publishing it.
 

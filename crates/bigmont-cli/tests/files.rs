@@ -8,93 +8,106 @@ fn tmp(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn candidate_file_round_trips_and_has_the_g2c1_layout() {
+fn candidate_file_round_trips_as_a_megamath_batch() {
     let mut rng = XorShift64::new(1);
     let ns: Vec<BigUint> = (0..5).map(|_| random_odd_modulus(&mut rng, 2029)).collect();
     let p = tmp("cand.bin");
-    write_candidates(&p, 2048, &ns).unwrap();
+    write_candidates(&p, &ns).unwrap();
     let raw = std::fs::read(&p).unwrap();
-    assert_eq!(&raw[0..4], &0x3143_3247u32.to_le_bytes());
-    assert_eq!(&raw[4..8], &2048u32.to_le_bytes());
-    assert_eq!(&raw[8..16], &5u64.to_le_bytes());
-    assert_eq!(raw.len(), 16 + 5 * 64 * 4);
+    assert_eq!(&raw[0..8], b"MEGAMATH");
+    let batch = megamath::io::Batch::decode(&raw).unwrap();
+    assert_eq!(batch.numbers(), ns);
     let back = read_candidates(&p).unwrap();
-    assert_eq!(back.bits, 2048);
+    assert_eq!(back.bits, 2048, "64 limbs of 32 bits hold 2029 bits");
     assert_eq!(back.numbers, ns);
+    assert_eq!(back.hash, batch.hash());
+    assert_eq!(back.hash, candidates_hash(&ns));
     std::fs::remove_file(p).unwrap();
 }
 
 #[test]
-fn verdict_file_layout_and_atomic_write() {
+fn verdict_file_is_a_results_record_linked_to_its_candidates_and_written_atomically() {
     let p = tmp("verdict.bin");
-    write_verdicts(&p, 2048, &[0, 1, 0, 2]).unwrap();
+    let hash = [9u8; 32];
+    write_verdicts(&p, hash, &[0, 1, 0, 2, SKIPPED_BYTE]).unwrap();
     let raw = std::fs::read(&p).unwrap();
-    assert_eq!(&raw[0..4], &0x3156_3247u32.to_le_bytes());
-    assert_eq!(&raw[8..16], &4u64.to_le_bytes());
-    assert_eq!(&raw[16..], &[0, 1, 0, 2]);
+    assert_eq!(&raw[0..8], b"MEGAMATH");
     assert!(!std::path::Path::new(&format!("{}.tmp", p.display())).exists());
-    assert_eq!(read_verdicts(&p).unwrap(), (2048, vec![0, 1, 0, 2]));
+    let back = read_verdicts(&p).unwrap();
+    assert_eq!(back.batch_hash, hash);
+    assert_eq!(back.codes, vec![0, 1, 0, 2, 254]);
     std::fs::remove_file(p).unwrap();
 }
 
 #[test]
-fn malformed_files_are_errors() {
+fn a_verdict_byte_that_is_not_a_verdict_is_not_written() {
+    let p = tmp("badbyte.bin");
+    for byte in [3u8, 7, 255] {
+        let err = write_verdicts(&p, [0; 32], &[0, byte]).unwrap_err();
+        assert!(err.contains("cannot be written"), "{byte}: {err}");
+    }
+    assert!(!p.exists(), "nothing is written for a bad verdict");
+}
+
+#[test]
+fn malformed_files_are_errors_that_name_the_file() {
     let p = tmp("bad.bin");
     std::fs::write(&p, [0u8; 20]).unwrap();
-    assert!(read_candidates(&p).is_err());
-    let mut good = Vec::new();
-    good.extend_from_slice(&0x3143_3247u32.to_le_bytes());
-    good.extend_from_slice(&64u32.to_le_bytes());
-    good.extend_from_slice(&3u64.to_le_bytes());
-    good.extend_from_slice(&[0u8; 8]); // claims 3 numbers of 2 limbs, has 1
+    let err = read_candidates(&p).unwrap_err();
+    assert!(
+        err.contains(&p.display().to_string()) && err.contains("bad magic"),
+        "{err}"
+    );
+    // A flipped bit in a good file is a checksum error, not wrong data.
+    let mut good = std::fs::read({
+        write_candidates(&p, &[BigUint::from(7u32)]).unwrap();
+        &p
+    })
+    .unwrap();
+    let last = good.len() - 1;
+    good[last] ^= 1;
     std::fs::write(&p, &good).unwrap();
-    assert!(read_candidates(&p).is_err());
+    assert!(read_candidates(&p).unwrap_err().contains("checksum"));
     std::fs::remove_file(p).unwrap();
 }
 
-fn header(magic: u32, bits: u32, count: u64) -> Vec<u8> {
+#[test]
+fn the_older_g2c1_and_g2v1_files_are_recognised_and_refused_with_an_explanation() {
+    let p = tmp("legacy.bin");
+    let mut c = Vec::new();
+    c.extend_from_slice(&0x3143_3247u32.to_le_bytes()); // "G2C1"
+    c.extend_from_slice(&64u32.to_le_bytes());
+    c.extend_from_slice(&1u64.to_le_bytes());
+    c.extend_from_slice(&[7, 0, 0, 0, 0, 0, 0, 0]);
+    std::fs::write(&p, &c).unwrap();
+    let err = read_candidates(&p).unwrap_err();
+    assert!(
+        err.contains("G2C1 candidate file") && err.contains("MEGAMATH"),
+        "{err}"
+    );
     let mut v = Vec::new();
-    v.extend_from_slice(&magic.to_le_bytes());
-    v.extend_from_slice(&bits.to_le_bytes());
-    v.extend_from_slice(&count.to_le_bytes());
-    v
-}
-
-#[test]
-fn absurd_counts_are_rejected_without_allocating() {
-    let p = tmp("huge.bin");
-    std::fs::write(&p, header(0x3143_3247, 2048, u64::MAX)).unwrap();
-    assert!(read_candidates(&p).is_err());
-    std::fs::write(&p, header(0x3143_3247, u32::MAX, 1 << 40)).unwrap();
-    assert!(read_candidates(&p).is_err());
-    std::fs::write(&p, header(0x3156_3247, 2048, u64::MAX)).unwrap();
-    assert!(read_verdicts(&p).is_err());
-    std::fs::remove_file(p).unwrap();
-}
-
-#[test]
-fn verdict_file_rejects_wrong_magic_and_length() {
-    let p = tmp("badv.bin");
-    let mut v = header(0x3143_3247, 2048, 1); // candidate magic, not verdict
+    v.extend_from_slice(&0x3156_3247u32.to_le_bytes()); // "G2V1"
+    v.extend_from_slice(&64u32.to_le_bytes());
+    v.extend_from_slice(&1u64.to_le_bytes());
     v.push(1);
     std::fs::write(&p, &v).unwrap();
-    assert!(read_verdicts(&p).is_err());
-    let mut v = header(0x3156_3247, 2048, 3);
-    v.extend_from_slice(&[0, 1]); // one byte short
-    std::fs::write(&p, &v).unwrap();
-    assert!(read_verdicts(&p).is_err());
-    v.extend_from_slice(&[1, 1]); // one byte long
-    std::fs::write(&p, &v).unwrap();
-    assert!(read_verdicts(&p).is_err());
+    let err = read_verdicts(&p).unwrap_err();
+    assert!(
+        err.contains("G2V1 verdict file") && err.contains("MEGAMATH"),
+        "{err}"
+    );
     std::fs::remove_file(p).unwrap();
 }
 
 #[test]
-fn a_number_wider_than_the_container_is_not_written() {
-    let p = tmp("wide.bin");
-    let wide = (BigUint::from(1u32) << 100u32) + 1u32;
-    assert!(write_candidates(&p, 64, &[wide]).is_err());
-    let _ = std::fs::remove_file(p);
+fn a_candidate_file_is_not_a_verdict_file_and_the_other_way_round() {
+    let (pc, pv) = (tmp("kind-c.bin"), tmp("kind-v.bin"));
+    write_candidates(&pc, &[BigUint::from(7u32)]).unwrap();
+    write_verdicts(&pv, [0; 32], &[1]).unwrap();
+    assert!(read_verdicts(&pc).unwrap_err().contains("record kind"));
+    assert!(read_candidates(&pv).unwrap_err().contains("record kind"));
+    std::fs::remove_file(pc).unwrap();
+    std::fs::remove_file(pv).unwrap();
 }
 
 fn sizes_bytes(magic: u32, nk: u32, counts: &[u32]) -> Vec<u8> {
@@ -204,18 +217,24 @@ fn bin_list_without_paths_or_missing_is_an_error() {
 }
 
 #[test]
-fn candidate_files_concatenate_in_listed_order() {
+fn candidate_files_concatenate_in_listed_order_and_link_to_the_combined_numbers() {
     let mut rng = XorShift64::new(7);
     let a: Vec<BigUint> = (0..3).map(|_| random_odd_modulus(&mut rng, 500)).collect();
     let b: Vec<BigUint> = (0..2).map(|_| random_odd_modulus(&mut rng, 500)).collect();
     let (pa, pb) = (tmp("cat-a.bin"), tmp("cat-b.bin"));
-    write_candidates(&pa, 512, &a).unwrap();
-    write_candidates(&pb, 512, &b).unwrap();
+    write_candidates(&pa, &a).unwrap();
+    write_candidates(&pb, &b).unwrap();
     let ab = read_candidate_files(&[pa.clone(), pb.clone()]).unwrap();
     assert_eq!(ab.bits, 512);
     assert_eq!(ab.numbers, [a.clone(), b.clone()].concat());
+    assert_eq!(
+        ab.hash,
+        candidates_hash(&ab.numbers),
+        "several files link to the combined batch"
+    );
     let ba = read_candidate_files(&[pb.clone(), pa.clone()]).unwrap();
     assert_eq!(ba.numbers, [b, a].concat());
+    assert_ne!(ab.hash, ba.hash, "the order is part of the identity");
     let one = read_candidate_files(std::slice::from_ref(&pa)).unwrap();
     assert_eq!(one, read_candidates(&pa).unwrap());
     std::fs::remove_file(pa).unwrap();
@@ -223,14 +242,16 @@ fn candidate_files_concatenate_in_listed_order() {
 }
 
 #[test]
-fn candidate_files_with_different_container_widths_are_rejected() {
+fn candidate_files_of_different_widths_concatenate() {
     let mut rng = XorShift64::new(8);
     let a = vec![random_odd_modulus(&mut rng, 500)];
+    let b = vec![random_odd_modulus(&mut rng, 1000)];
     let (pa, pb) = (tmp("mix-a.bin"), tmp("mix-b.bin"));
-    write_candidates(&pa, 512, &a).unwrap();
-    write_candidates(&pb, 1024, &a).unwrap();
-    let err = read_candidate_files(&[pa.clone(), pb.clone()]).unwrap_err();
-    assert!(err.contains("mixed bits"), "{err}");
+    write_candidates(&pa, &a).unwrap();
+    write_candidates(&pb, &b).unwrap();
+    let both = read_candidate_files(&[pa.clone(), pb.clone()]).unwrap();
+    assert_eq!(both.numbers, [a, b].concat());
+    assert_eq!(both.bits, 1024, "the widest file's container");
     std::fs::remove_file(pa).unwrap();
     std::fs::remove_file(pb).unwrap();
 }
@@ -239,7 +260,7 @@ fn candidate_files_with_different_container_widths_are_rejected() {
 fn candidate_files_name_a_missing_file_and_reject_an_empty_list() {
     let mut rng = XorShift64::new(9);
     let pa = tmp("miss-a.bin");
-    write_candidates(&pa, 512, &[random_odd_modulus(&mut rng, 500)]).unwrap();
+    write_candidates(&pa, &[random_odd_modulus(&mut rng, 500)]).unwrap();
     let missing = tmp("miss-gone.bin");
     let err = read_candidate_files(&[pa.clone(), missing.clone()]).unwrap_err();
     assert!(err.contains(&missing.display().to_string()), "{err}");

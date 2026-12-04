@@ -1,111 +1,95 @@
-//! `G2C1` candidate files and `G2V1` verdict files, the binary format of an existing CUDA-based search pipeline (file IO only).
+//! The files the `bigmont` driver reads and writes (file IO only; the formats are the library's).
 //!
-//! Both start with a 16-byte little-endian header: magic `u32`, container bits `u32`, count `u64`.
-//! A candidate body is `count` numbers of `ceil(bits / 32)` little-endian `u32` limbs; a verdict
-//! body is `count` bytes (0 composite, 1 probable prime, 2 GEC alarm; this driver writes 2 only with `--gec`).
+//! - Candidates are a [`megamath::io::Batch`] file, verdicts a [`megamath::io::Results`] file in the
+//!   `primality/v1` codebook (0 composite, 1 probable prime, 2 retest, plus the statuses `Skipped` and
+//!   `Failed`), linked to the candidates by the hash of the batch. Both carry a checksum.
+//! - The sizes file of early-exit mode is still `G2S1` (a magic, a count and that many `u32` group
+//!   sizes), and a candidate list is a text file naming candidate files.
+//!
+//! The older `G2C1` candidate and `G2V1` verdict files are no longer read or written; they are
+//! recognised so the error can say so.
 
+use megamath::io::{Batch, Entry, Results, SKIPPED};
+use megamath::primality::{PrimalityV1, Verdict};
+use megamath::scheme::LimbScheme;
 use num_bigint::BigUint;
 use std::path::{Path, PathBuf};
 
-/// `"G2C1"` read as a little-endian `u32`.
-pub const CANDIDATE_MAGIC: u32 = 0x3143_3247;
-/// `"G2V1"` read as a little-endian `u32`.
-pub const VERDICT_MAGIC: u32 = 0x3156_3247;
-const HEADER: usize = 16;
+/// The verdict byte of a skipped position inside the driver: the `Skipped` status of a results file.
+pub const SKIPPED_BYTE: u8 = SKIPPED;
 
+/// The candidates of one or more files.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CandidateFile {
-    /// Container width in bits (the numbers themselves may be narrower).
+    /// Container width in bits: the widest file's limbs times the limb width.
     pub bits: u32,
     pub numbers: Vec<BigUint>,
+    /// The hash of the batch the verdicts will be linked to: the file's own for one file, the hash of
+    /// all the numbers in one 32-bit-limb batch for several.
+    pub hash: [u8; 32],
 }
 
-fn limbs_of(bits: u32) -> usize {
-    bits.div_ceil(32) as usize
+/// A results file as the driver uses it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerdictFile {
+    /// The hash of the batch the verdicts answer.
+    pub batch_hash: [u8; 32],
+    /// One code per candidate: 0, 1 or 2, or 254 (skipped) or 255 (failed).
+    pub codes: Vec<u8>,
 }
 
-/// Validates the header against the file length and returns `(bits, count)`. All size arithmetic is
-/// checked, so a hostile header cannot cause a huge allocation or an overflow.
-fn parse_header(
-    raw: &[u8],
-    magic: u32,
-    what: &str,
-    record_bytes: impl Fn(u32) -> usize,
-) -> Result<(u32, usize), String> {
-    if raw.len() < HEADER {
-        return Err(format!(
-            "{what} file is {} bytes, shorter than its {HEADER}-byte header",
-            raw.len()
-        ));
+/// An error naming the file, with a hint when it is an older format.
+fn describe(path: &Path, raw: &[u8], e: impl std::fmt::Display) -> String {
+    let legacy = match raw.get(..4) {
+        Some(b"G2C1") => Some("G2C1 candidate"),
+        Some(b"G2V1") => Some("G2V1 verdict"),
+        _ => None,
+    };
+    match legacy {
+        Some(kind) => format!(
+            "{}: this is a {kind} file; bigmont now reads and writes MEGAMATH batch and results files (megamath::io)",
+            path.display()
+        ),
+        None => format!("{}: {e}", path.display()),
     }
-    let got = u32::from_le_bytes(raw[0..4].try_into().expect("4 bytes"));
-    if got != magic {
-        return Err(format!(
-            "{what} file has magic {got:#010x}, expected {magic:#010x}"
-        ));
-    }
-    let bits = u32::from_le_bytes(raw[4..8].try_into().expect("4 bytes"));
-    let count = u64::from_le_bytes(raw[8..16].try_into().expect("8 bytes"));
-    let body = (raw.len() - HEADER) as u64;
-    let want = u64::try_from(record_bytes(bits))
-        .ok()
-        .and_then(|r| r.checked_mul(count));
-    if want != Some(body) {
-        return Err(format!(
-            "{what} file header claims {count} entries at {bits} bits, which does not match its {body}-byte body"
-        ));
-    }
-    let count = usize::try_from(count)
-        .map_err(|_| format!("{what} file entry count {count} does not fit in memory"))?;
-    Ok((bits, count))
+}
+
+fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+fn batch_bits(batch: &Batch) -> u32 {
+    u32::try_from(batch.limbs_per_number())
+        .unwrap_or(u32::MAX)
+        .saturating_mul(batch.scheme().limb_bits())
 }
 
 pub fn read_candidates(path: &Path) -> Result<CandidateFile, String> {
-    let raw = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let (bits, count) = parse_header(&raw, CANDIDATE_MAGIC, "candidate", |b| limbs_of(b) * 4)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    if bits == 0 {
-        return Err(format!(
-            "{}: candidate file declares 0-bit numbers",
-            path.display()
-        ));
-    }
-    let stride = limbs_of(bits) * 4;
-    let numbers = (0..count)
-        .map(|i| {
-            let rec = &raw[HEADER + i * stride..HEADER + (i + 1) * stride];
-            let limbs: Vec<u32> = rec
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| u32::from_le_bytes(*c))
-                .collect();
-            BigUint::new(limbs)
-        })
-        .collect();
-    Ok(CandidateFile { bits, numbers })
+    let raw = read_file(path)?;
+    let batch = Batch::decode(&raw).map_err(|e| describe(path, &raw, e))?;
+    Ok(CandidateFile {
+        bits: batch_bits(&batch),
+        hash: batch.hash(),
+        numbers: batch.numbers(),
+    })
 }
 
-/// Reads every file of `paths` (all `G2C1`, same container width) as one candidate array, the files
+/// Reads every file of `paths` (all candidate batches) as one candidate array, the files
 /// concatenated in the order given. Errors name the offending file.
 pub fn read_candidate_files(paths: &[PathBuf]) -> Result<CandidateFile, String> {
     let (first, rest) = paths
         .split_first()
         .ok_or_else(|| "no candidate files given".to_string())?;
     let mut all = read_candidates(first)?;
+    if rest.is_empty() {
+        return Ok(all);
+    }
     for p in rest {
         let next = read_candidates(p)?;
-        if next.bits != all.bits {
-            return Err(format!(
-                "mixed bits in list: {} has {}-bit containers, {} has {}-bit",
-                first.display(),
-                all.bits,
-                p.display(),
-                next.bits
-            ));
-        }
+        all.bits = all.bits.max(next.bits);
         all.numbers.extend(next.numbers);
     }
+    all.hash = candidates_hash(&all.numbers);
     Ok(all)
 }
 
@@ -183,47 +167,50 @@ pub fn write_sizes(path: &Path, sizes: &[u32]) -> Result<(), String> {
     std::fs::write(path, out).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
-fn header(magic: u32, bits: u32, count: usize) -> Vec<u8> {
-    let mut v = Vec::with_capacity(HEADER);
-    v.extend_from_slice(&magic.to_le_bytes());
-    v.extend_from_slice(&bits.to_le_bytes());
-    v.extend_from_slice(&(count as u64).to_le_bytes());
-    v
+/// The hash [`write_candidates`] gives a file of `numbers`, which is also the hash a run over several
+/// files links its verdicts to.
+pub fn candidates_hash(numbers: &[BigUint]) -> [u8; 32] {
+    Batch::from_numbers(numbers, LimbScheme::Limb32).hash()
 }
 
-/// Writes a candidate file with a `bits`-bit container. Errors if a number does not fit.
-pub fn write_candidates(path: &Path, bits: u32, numbers: &[BigUint]) -> Result<(), String> {
-    let limbs = limbs_of(bits);
-    let mut out = header(CANDIDATE_MAGIC, bits, numbers.len());
-    out.reserve(numbers.len().saturating_mul(limbs * 4));
-    for (i, n) in numbers.iter().enumerate() {
-        if n.bits() > u64::from(bits) {
-            return Err(format!(
-                "candidate {i} has {} bits, more than the {bits}-bit container",
-                n.bits()
-            ));
-        }
-        let mut digits = n.to_u32_digits();
-        digits.resize(limbs, 0);
-        for d in digits {
-            out.extend_from_slice(&d.to_le_bytes());
-        }
+/// Writes a candidate file: `numbers` as a batch of 32-bit limbs, each padded to the widest.
+pub fn write_candidates(path: &Path, numbers: &[BigUint]) -> Result<(), String> {
+    let batch = Batch::from_numbers(numbers, LimbScheme::Limb32);
+    std::fs::write(path, batch.encode())
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+pub fn read_verdicts(path: &Path) -> Result<VerdictFile, String> {
+    let raw = read_file(path)?;
+    let results = Results::decode(&raw).map_err(|e| describe(path, &raw, e))?;
+    if results.codebook() != "primality/v1" {
+        return Err(format!(
+            "{}: these results use codebook {:?}, not \"primality/v1\"",
+            path.display(),
+            results.codebook()
+        ));
     }
-    std::fs::write(path, out).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    Ok(VerdictFile {
+        batch_hash: results.batch_hash(),
+        codes: results.codes().to_vec(),
+    })
 }
 
-pub fn read_verdicts(path: &Path) -> Result<(u32, Vec<u8>), String> {
-    let raw = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let (bits, _) = parse_header(&raw, VERDICT_MAGIC, "verdict", |_| 1)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok((bits, raw[HEADER..].to_vec()))
-}
-
-/// Writes the verdict file to `<path>.tmp` and renames it over `path`, so readers never see a
-/// partial file.
-pub fn write_verdicts(path: &Path, bits: u32, verdicts: &[u8]) -> Result<(), String> {
-    let mut out = header(VERDICT_MAGIC, bits, verdicts.len());
-    out.extend_from_slice(verdicts);
+/// Writes the results file to `<path>.tmp` and renames it over `path`, so readers never see a
+/// partial file. `verdicts` are verdict bytes (0, 1, 2) or [`SKIPPED_BYTE`] for a position never
+/// tested; `batch_hash` is the hash of the candidates they answer.
+pub fn write_verdicts(path: &Path, batch_hash: [u8; 32], verdicts: &[u8]) -> Result<(), String> {
+    let entries = verdicts
+        .iter()
+        .map(|&v| match v {
+            0 => Ok(Entry::Done(Verdict::Composite)),
+            1 => Ok(Entry::Done(Verdict::ProbablePrime)),
+            2 => Ok(Entry::Done(Verdict::Retest)),
+            SKIPPED_BYTE => Ok(Entry::Skipped),
+            other => Err(format!("verdict byte {other} cannot be written")),
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let out = Results::new::<PrimalityV1>(batch_hash, entries).encode();
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);

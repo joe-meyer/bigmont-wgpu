@@ -178,8 +178,8 @@ fn fixture(tag: &str) -> (PathBuf, PathBuf, Vec<u8>, Files) {
         tmp(&format!("{tag}-cand.bin")),
         tmp(&format!("{tag}-expected.bin")),
     );
-    formats::write_candidates(&cand, 128, &ns).unwrap();
-    formats::write_verdicts(&expected, 128, &want).unwrap();
+    formats::write_candidates(&cand, &ns).unwrap();
+    formats::write_verdicts(&expected, formats::candidates_hash(&ns), &want).unwrap();
     let files = Files(vec![cand.clone(), expected.clone()]);
     (cand, expected, want, files)
 }
@@ -212,7 +212,8 @@ fn canary_exits_1_when_one_verdict_byte_is_flipped() {
     let (cand, expected, want, _files) = fixture("flip");
     let mut flipped = want.clone();
     flipped[7] ^= 1;
-    formats::write_verdicts(&expected, 128, &flipped).unwrap();
+    let hash = formats::read_candidates(&cand).unwrap().hash;
+    formats::write_verdicts(&expected, hash, &flipped).unwrap();
     let out = canary(&cand, &expected);
     assert_eq!(
         out.status.code(),
@@ -226,7 +227,8 @@ fn canary_exits_1_when_one_verdict_byte_is_flipped() {
 #[test]
 fn canary_exits_1_on_a_length_mismatch() {
     let (cand, expected, want, _files) = fixture("len");
-    formats::write_verdicts(&expected, 128, &want[..want.len() - 1]).unwrap();
+    let hash = formats::read_candidates(&cand).unwrap().hash;
+    formats::write_verdicts(&expected, hash, &want[..want.len() - 1]).unwrap();
     let out = canary(&cand, &expected);
     assert_eq!(
         out.status.code(),
@@ -235,4 +237,19 @@ fn canary_exits_1_on_a_length_mismatch() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(String::from_utf8_lossy(&out.stderr).contains("canary FAILED"));
+}
+
+#[test]
+fn canary_refuses_expected_verdicts_that_answer_other_candidates() {
+    let (cand, expected, want, _files) = fixture("hash");
+    // The right verdicts, linked to some other batch: the results cannot belong to this input.
+    formats::write_verdicts(&expected, [1; 32], &want).unwrap();
+    let out = canary(&cand, &expected);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stderr).contains("batch hash does not match"));
 }
