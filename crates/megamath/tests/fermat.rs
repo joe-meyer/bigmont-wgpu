@@ -443,3 +443,58 @@ fn runner_rejects_fewer_than_two_bits() {
         );
     }
 }
+
+/// The host half of a chunk needs no device and gives the same verdicts as the one-call path, plain
+/// and checked, and a prepared chunk can be run on a runner that did not prepare it.
+#[test]
+fn a_chunk_prepared_without_a_device_runs_to_the_same_verdicts() {
+    let cfg = KernelConfig::new(8, 64, Variant::Unrolled);
+    let Some(gpu) = common::open_gpu(cfg) else {
+        return;
+    };
+    let bits = 255u32;
+    let mut rng = XorShift64::new(0x9E9A_0001);
+    let mut ns: Vec<BigUint> = (0..9).map(|_| random_odd_modulus(&mut rng, bits)).collect();
+    ns.extend((0..3).map(|_| random_prp(&mut rng, bits)));
+    let cfg = KernelConfig::for_bits_scheme(LimbScheme::Limb13, bits, 8, 64, Variant::Unrolled);
+    let mut runner = pollster::block_on(Runner::new_async(&gpu, cfg, bits, 16)).expect("runner");
+    pollster::block_on(runner.enable_gec_async(&gpu)).expect("gec");
+    let want: Vec<Verdict> = ns
+        .iter()
+        .map(|n| Verdict::from_prp(fermat_base2(n)))
+        .collect();
+
+    // `prepare` takes no `Gpu`: it can run on another thread while the device is busy elsewhere.
+    let prepared = std::thread::scope(|s| {
+        s.spawn(|| runner.prepare(&ns).expect("prepare"))
+            .join()
+            .unwrap()
+    });
+    assert_eq!(prepared.len(), ns.len());
+    assert!(!prepared.is_empty());
+    let plain = pollster::block_on(runner.fermat_prepared_async(&gpu, &prepared)).expect("plain");
+    assert_eq!(plain, want);
+    let checked =
+        pollster::block_on(runner.fermat_checked_prepared_async(&gpu, &prepared)).expect("checked");
+    assert_eq!(checked, want, "a clean checked run gives the same verdicts");
+    // The same prepared chunk can run again, and the one-call paths agree with it.
+    assert_eq!(
+        pollster::block_on(runner.fermat_prepared_async(&gpu, &prepared)).unwrap(),
+        pollster::block_on(runner.fermat_async(&gpu, &ns)).unwrap()
+    );
+
+    // Refusals happen at the host step, before any device work.
+    let err = runner.prepare(&[BigUint::from(10u32)]).err().expect("even");
+    assert!(err.contains("must be odd with exactly"), "{err}");
+    let too_many: Vec<BigUint> = (0..17)
+        .map(|_| random_odd_modulus(&mut rng, bits))
+        .collect();
+    let err = runner.prepare(&too_many).err().expect("over capacity");
+    assert!(err.contains("exceed the runner's capacity of 16"), "{err}");
+    let empty = runner.prepare(&[]).expect("an empty chunk");
+    assert!(empty.is_empty());
+    assert_eq!(
+        pollster::block_on(runner.fermat_prepared_async(&gpu, &empty)).unwrap(),
+        []
+    );
+}

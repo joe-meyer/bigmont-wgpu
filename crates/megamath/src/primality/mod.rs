@@ -10,8 +10,6 @@ mod fermat;
 
 pub use fermat::{AnyPrimalityTest, Fermat};
 
-use crate::schedule::RetireRule;
-
 use crate::error::Error;
 use num_bigint::BigUint;
 
@@ -74,20 +72,13 @@ impl Verdict {
     }
 }
 
-/// The primality problem's [`RetireRule`]: a group of candidates (the numbers of one `k`) is finished
+/// The primality problem's [`RetireRule`](crate::schedule::RetireRule) (implemented in
+/// [`crate::schedule`], so this module does not depend on the one above it): a group of candidates (the numbers of one `k`) is finished
 /// at its first [`Verdict::ProbablePrime`] or [`Verdict::Retest`] (a retest has to be dealt with before
 /// the search can go on), or when all its candidates are tested. An outcome this version does not know
 /// (`Verdict` is `#[non_exhaustive]`) counts as a hit too, since it is not a proof of compositeness.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FirstHit;
-
-impl RetireRule for FirstHit {
-    type Outcome = Verdict;
-
-    fn is_hit(&self, outcome: &Verdict) -> bool {
-        *outcome != Verdict::Composite
-    }
-}
 
 /// The `primality/v1` [`Codebook`](crate::io::Codebook): the codes of [`Verdict::byte`] (0 composite,
 /// 1 probable prime, 2 retest), which are also the bytes the `bigmont` driver has always written.

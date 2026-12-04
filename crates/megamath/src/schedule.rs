@@ -28,7 +28,7 @@
 //! ```
 
 use crate::error::Error;
-use crate::primality::{PrimalityTest, Verdict};
+use crate::primality::{FirstHit, PrimalityTest, Verdict};
 use num_bigint::BigUint;
 
 /// Wave boundaries `[0, b1, b2, ..., s_max]`: wave `w` covers positions `[b[w-1], b[w])` of every
@@ -320,6 +320,14 @@ impl<'a, R: RetireRule> Search<'a, R> {
             tested: self.tested,
             waves: self.waves,
         }
+    }
+}
+
+impl RetireRule for FirstHit {
+    type Outcome = Verdict;
+
+    fn is_hit(&self, outcome: &Verdict) -> bool {
+        *outcome != Verdict::Composite
     }
 }
 

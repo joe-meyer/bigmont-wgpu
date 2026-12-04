@@ -33,7 +33,12 @@ cargo doc --workspace --no-deps --all-features                       # docs must
 
 Run fmt, clippy and test before proposing any change. There is no `benches/`
 directory; performance work uses the `bigmont tune` command and the examples
-under `crates/*/examples`.
+under `crates/*/examples`. `cargo run --release -p megamath --example perf_guard -- --baseline
+docs/results/perf-baseline.tsv` measures the Fermat method on the CPU and the GPU and reports
+regressions against the stored baseline (a report, not a gate: a busy machine is noisy; the baseline
+is only valid on the hardware it was measured on). `crates/megamath/tests/architecture.rs` fails when a
+module imports from a layer above it: new modules need a layer in its `RANKS`, and its
+`KNOWN_INVERSIONS` list only shrinks.
 
 The library reads no environment variables: the binary (`bigmont_cli::env`), the tests and the examples (`crates/megamath/tests/common/gpu_env.rs`) read `BIGMONT_ADAPTER`, `BIGMONT_BACKEND`,
 `BIGMONT_INSTANCE_BACKENDS` and `BIGMONT_POLL_TIMEOUT_MS` and pass values in. The test hooks that simulate

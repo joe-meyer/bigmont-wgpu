@@ -6,14 +6,16 @@
 //! prints: progress goes to an [`Observer`].
 
 use crate::arith::montgomery::{LIMB_BITS, limbs_for_bits};
+use crate::error::Error;
 use crate::executor::gpu::runner::DEFAULT_CAPACITY;
 use crate::executor::gpu::{Batch, Gpu, Mode};
 use crate::kernel::{KernelConfig, Packing, Squaring, Variant};
-use crate::observe::{Event, Observer};
+use crate::observe::{Event, Observer, Silent};
+use crate::primality::Fermat;
 use crate::scheme::LimbScheme;
 use crate::validate::{self, KnownAnswers};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 const TPIS: [u32; 4] = [4, 8, 16, 32];
 const WGS: [u32; 3] = [64, 128, 256];
@@ -216,6 +218,38 @@ pub async fn measure(gpu: &Gpu, cfg: KernelConfig) -> Result<f64, String> {
         }
     }
     Ok(f64::from(count) * f64::from(squarings) / best)
+}
+
+/// The tuned factories of [`Fermat`], here because they use the tuner (a layer above the problem).
+impl Fermat {
+    /// The test on `gpu` with the kernel shape the tuner finds fastest for `bits`-bit numbers on this
+    /// adapter (any scheme it can run), remembered in `cache`. A cache hit is self-tested again before
+    /// it is used, and a fresh tuning is self-tested before it is kept. The shape is then applied at each
+    /// number's own length, like [`Fermat::gpu`]. See [`Fermat::tuned_with`] to choose the scheme,
+    /// force a retune or watch the tuner.
+    pub async fn tuned(
+        gpu: Arc<Gpu>,
+        bits: u32,
+        cache: Option<&dyn Cache>,
+    ) -> Result<Fermat, Error> {
+        Fermat::tuned_with(gpu, bits, cache, SchemeChoice::Auto, false, &Silent).await
+    }
+
+    /// [`Fermat::tuned`] with the limb schemes the tuner may pick from (`choice`), whether to ignore
+    /// the cache's entry (`retune`) and an `observer` for the tuner's timings.
+    pub async fn tuned_with(
+        gpu: Arc<Gpu>,
+        bits: u32,
+        cache: Option<&dyn Cache>,
+        choice: SchemeChoice,
+        retune: bool,
+        observer: &dyn Observer,
+    ) -> Result<Fermat, Error> {
+        let tuned = autotune(&gpu, bits, cache, retune, choice, observer)
+            .await
+            .map_err(|e| Error::classify(&gpu, e))?;
+        Ok(Fermat::gpu(gpu, tuned.cfg))
+    }
 }
 
 /// The outcome of [`autotune`]: the winning configuration and where its rate came from.

@@ -166,6 +166,29 @@ struct Segmented {
     seg: u32,
 }
 
+/// One dispatch-sized chunk of candidates, prepared on the host: the Montgomery inputs of each
+/// (`R mod n`, the start value, `-n^-1`, the exponent). Made by [`Runner::prepare`], which needs no
+/// device, and run by [`Runner::fermat_prepared_async`] or [`Runner::fermat_checked_prepared_async`],
+/// so a caller can do the host work outside whatever lock guards the GPU.
+pub struct Prepared<'a> {
+    ns: &'a [BigUint],
+    preps: Vec<Prep>,
+    /// Seconds the host preparation took (added to the runner's stats when the chunk runs).
+    prep_secs: f64,
+}
+
+impl Prepared<'_> {
+    /// How many candidates.
+    pub fn len(&self) -> usize {
+        self.ns.len()
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.ns.is_empty()
+    }
+}
+
 /// Host-side inputs for one candidate.
 struct Prep {
     n: Vec<u32>,
@@ -392,37 +415,84 @@ impl Runner {
         gpu.check_health()?;
         let mut out = Vec::with_capacity(ns.len());
         for (k, chunk) in ns.chunks(self.cap as usize).enumerate() {
-            let prps = self
-                .fermat_chunk(gpu, chunk, k * self.cap as usize)
-                .await
-                .map_err(|e| gpu.explain(e))?;
-            out.extend(prps.into_iter().map(Verdict::from_prp));
+            let verdicts = async {
+                let prepared = self.prepare_at(chunk, k * self.cap as usize)?;
+                self.fermat_chunk(gpu, &prepared).await
+            }
+            .await
+            .map_err(|e| gpu.explain(e))?;
+            out.extend(verdicts);
         }
         Ok(out)
     }
 
-    /// One dispatch-sized chunk; `base` is the index of `ns[0]` in the caller's slice (for errors).
+    /// The host half of a chunk: validates `ns` (at most [`Runner::capacity`] candidates, each odd with
+    /// exactly `bits` bits) and computes the Montgomery inputs. It touches no device, so it can run
+    /// while another thread holds the GPU, or before a lock on it is taken.
+    pub fn prepare<'a>(&self, ns: &'a [BigUint]) -> Result<Prepared<'a>, String> {
+        if ns.len() > self.cap as usize {
+            return Err(format!(
+                "{} candidates exceed the runner's capacity of {} per dispatch",
+                ns.len(),
+                self.cap
+            ));
+        }
+        self.prepare_at(ns, 0)
+    }
+
+    /// [`Runner::prepare`] for the chunk that starts at index `base` of the caller's slice (for errors).
+    fn prepare_at<'a>(&self, ns: &'a [BigUint], base: usize) -> Result<Prepared<'a>, String> {
+        self.validate_chunk(ns, base)?;
+        let t = Instant::now();
+        let preps = prepare(
+            ns,
+            self.cfg.scheme,
+            self.cfg.limbs as usize,
+            self.words as usize,
+        );
+        Ok(Prepared {
+            ns,
+            preps,
+            prep_secs: t.elapsed().as_secs_f64(),
+        })
+    }
+
+    /// The GPU half of [`Runner::fermat_async`] for one prepared chunk: uploads, runs the ladder and
+    /// reads the verdicts back. Fails like `fermat_async` (and then the runner should be dropped).
+    pub async fn fermat_prepared_async(
+        &mut self,
+        gpu: &Gpu,
+        prepared: &Prepared<'_>,
+    ) -> Result<Vec<Verdict>, String> {
+        gpu.check_health()?;
+        self.fermat_chunk(gpu, prepared)
+            .await
+            .map_err(|e| gpu.explain(e))
+    }
+
+    /// One prepared chunk, on the device.
     async fn fermat_chunk(
         &mut self,
         gpu: &Gpu,
-        ns: &[BigUint],
-        base: usize,
-    ) -> Result<Vec<bool>, String> {
-        self.validate_chunk(ns, base)?;
-        let count = ns.len() as u32;
+        prepared: &Prepared<'_>,
+    ) -> Result<Vec<Verdict>, String> {
+        let count = prepared.ns.len() as u32;
         if count == 0 {
             return Ok(Vec::new());
         }
-        let preps = self.upload_chunk(gpu, ns);
+        self.upload_prepared(gpu, prepared);
         self.ladder_range(gpu, count, 0, self.bits - 1).await?;
         let x = self.read_x(gpu, count).await?;
         let limbs = self.cfg.limbs as usize;
         let scheme = self.cfg.scheme;
-        let verdicts = ns
+        let verdicts = prepared
+            .ns
             .iter()
-            .zip(&preps)
+            .zip(&prepared.preps)
             .enumerate()
-            .map(|(i, (n, p))| scheme.unpack(&x[i * limbs..(i + 1) * limbs]) % n == p.r)
+            .map(|(i, (n, p))| {
+                Verdict::from_prp(scheme.unpack(&x[i * limbs..(i + 1) * limbs]) % n == p.r)
+            })
             .collect();
         self.stats.tests += u64::from(count);
         Ok(verdicts)
@@ -445,31 +515,27 @@ impl Runner {
         Ok(())
     }
 
-    /// Host preparation for `ns` and the uploads of `n`, the start values, `ninv` and the exponents.
-    fn upload_chunk(&mut self, gpu: &Gpu, ns: &[BigUint]) -> Vec<Prep> {
-        let limbs = self.cfg.limbs as usize;
-        let words = self.words as usize;
+    /// The uploads of `n`, the start values, `ninv` and the exponents of a prepared chunk.
+    fn upload_prepared(&mut self, gpu: &Gpu, prepared: &Prepared<'_>) {
         let t = Instant::now();
-        let preps = prepare(ns, self.cfg.scheme, limbs, words);
         let bufs = &mut self.upload_bufs;
         bufs.n.clear();
         bufs.x.clear();
         bufs.ninv.clear();
         bufs.e.clear();
-        for p in &preps {
+        for p in &prepared.preps {
             bufs.n.extend_from_slice(&p.n);
             bufs.x.extend_from_slice(&p.x0);
             bufs.ninv.push(p.ninv);
             bufs.e.extend_from_slice(&p.e);
         }
-        self.stats.host_prep_secs += t.elapsed().as_secs_f64();
+        self.stats.host_prep_secs += prepared.prep_secs + t.elapsed().as_secs_f64();
 
         let queue = &gpu.queue;
         queue.write_buffer(&self.n_buf, 0, bytemuck::cast_slice(&bufs.n));
         queue.write_buffer(&self.x_buf, 0, bytemuck::cast_slice(&bufs.x));
         queue.write_buffer(&self.ninv_buf, 0, bytemuck::cast_slice(&bufs.ninv));
         queue.write_buffer(&self.e_buf, 0, bytemuck::cast_slice(&bufs.e));
-        preps
     }
 
     /// Ladder iterations `from..to` on the first `count` candidates of `x_buf`, as a sequence of
@@ -759,23 +825,40 @@ impl Runner {
         let cap = self.cap as usize;
         let mut out = Vec::with_capacity(ns.len());
         for (k, chunk) in ns.chunks(cap).enumerate() {
-            out.extend(
-                self.checked_chunk(gpu, chunk, k * cap)
-                    .await
-                    .map_err(|e| gpu.explain(e))?,
-            );
+            let verdicts = async {
+                let prepared = self.prepare_at(chunk, k * cap)?;
+                self.checked_chunk(gpu, &prepared).await
+            }
+            .await
+            .map_err(|e| gpu.explain(e))?;
+            out.extend(verdicts);
         }
         Ok(out)
     }
 
-    /// One checked chunk; `base` is the index of `ns[0]` in the caller's slice (for errors).
+    /// The GPU half of [`Runner::fermat_checked_async`] for one prepared chunk (see
+    /// [`Runner::prepare`]). Needs [`Runner::enable_gec_async`] first.
+    pub async fn fermat_checked_prepared_async(
+        &mut self,
+        gpu: &Gpu,
+        prepared: &Prepared<'_>,
+    ) -> Result<Vec<Verdict>, String> {
+        if self.gec.is_none() {
+            return Err(NO_GEC.into());
+        }
+        gpu.check_health()?;
+        self.checked_chunk(gpu, prepared)
+            .await
+            .map_err(|e| gpu.explain(e))
+    }
+
+    /// One prepared chunk, checked.
     async fn checked_chunk(
         &mut self,
         gpu: &Gpu,
-        ns: &[BigUint],
-        base: usize,
+        prepared: &Prepared<'_>,
     ) -> Result<Vec<Verdict>, String> {
-        self.validate_chunk(ns, base)?;
+        let (ns, preps) = (prepared.ns, &prepared.preps);
         let count = ns.len() as u32;
         if count == 0 {
             return Ok(Vec::new());
@@ -788,7 +871,7 @@ impl Runner {
         let bytes = u64::from(count) * limbs as u64 * 4;
 
         // 1. Upload: the ladder inputs, A = B = 1~, y_prev = x0, and sum V.
-        let preps = self.upload_chunk(gpu, ns);
+        self.upload_prepared(gpu, prepared);
         let t = Instant::now();
         // The vectors are taken out of `self` because the later steps borrow `self` mutably while
         // `one` is still needed; they go back at the end. An `Err` return drops them (the runner
@@ -797,7 +880,7 @@ impl Runner {
         bufs.one.clear();
         bufs.x0.clear();
         bufs.sum.clear();
-        for p in &preps {
+        for p in preps {
             scheme.pack_into(&p.r, limbs, &mut bufs.one);
             bufs.x0.extend_from_slice(&p.x0);
             let sum = gec_window_sum_words(&p.e, bits, GEC_BLOCK);
@@ -887,7 +970,7 @@ impl Runner {
         let x = self.read_x(gpu, count).await?;
         let verdicts = ns
             .iter()
-            .zip(&preps)
+            .zip(preps)
             .enumerate()
             .map(|(i, (n, p))| {
                 let range = i * limbs..(i + 1) * limbs;

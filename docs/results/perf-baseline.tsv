@@ -1,0 +1,10 @@
+# Performance baseline for `cargo run --release -p megamath --example perf_guard`.
+# Throughput of the Fermat method at 2,029 bits, best of three runs after a warm-up (tuning is not timed).
+# Measured once, on one machine with an AMD GPU (below) and a 16-thread CPU; rates on other hardware are not
+# comparable, and the CPU line is keyed by the thread count only. The tuned GPU shape can differ between
+# runs. Regenerate with `--out docs/results/perf-baseline.tsv` on the hardware you compare on.
+# Compare with `--baseline docs/results/perf-baseline.tsv`: a report for a person to read, not a CI gate.
+# adapter: AMD Radeon RX 6700 XT [Vulkan], driver AMD proprietary driver 26.10.1 (AMD proprietary shader compiler)
+# tuned shape: KernelConfig { tpi: 4, wg: 64, variant: Unrolled, limbs: 160, scheme: Limb13, squaring: Fused, packing: Limbs }
+Fermat/cpu	cpu x16	2029	256	5765.2
+Fermat/gpu	AMD Radeon RX 6700 XT [Vulkan]	2029	16384	41084.1

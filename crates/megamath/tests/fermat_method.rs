@@ -176,3 +176,33 @@ fn a_destroyed_device_is_a_device_error_and_a_healthy_rejection_is_not() {
     let err = pollster::block_on(fresh.verdicts(&ns)).expect_err("a fresh method on a dead device");
     assert!(err.is_device(), "{err:?}");
 }
+
+#[test]
+fn the_tuned_method_picks_a_shape_remembers_it_and_matches_the_reference() {
+    use megamath::tune::{self, Cache, MemoryCache, SchemeChoice};
+    let shape = KernelConfig::new(8, 64, Variant::Unrolled);
+    let Some(gpu) = common::open_gpu(shape) else {
+        return;
+    };
+    let gpu = Arc::new(gpu);
+    let cache = MemoryCache::new();
+    let mut test = pollster::block_on(Fermat::tuned(gpu.clone(), 255, Some(&cache as &dyn Cache)))
+        .expect("tuned");
+    let Executor::Gpu(chosen) = test.executor() else {
+        panic!("a tuned GPU method runs on the GPU");
+    };
+    assert!(
+        cache
+            .lookup(&tune::cache_key(&gpu, 255, SchemeChoice::Auto))
+            .is_some(),
+        "the winner is remembered"
+    );
+    // Numbers of several lengths, not only the tuned one: the shape is applied at each length.
+    let ns = mixed_batch();
+    let got = pollster::block_on(test.verdicts(&ns)).expect("verdicts");
+    assert_eq!(passes(&got), expected(&ns), "{chosen:?}");
+    // A second tuning is served from the cache and picks the same shape.
+    let again =
+        pollster::block_on(Fermat::tuned(gpu, 255, Some(&cache as &dyn Cache))).expect("again");
+    assert_eq!(again.executor(), test.executor());
+}
