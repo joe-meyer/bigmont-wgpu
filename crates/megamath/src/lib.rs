@@ -5,6 +5,7 @@
 //! - [`arith`]: number representations and the arithmetic on them (the Montgomery host side).
 //! - [`executor`]: where work runs: [`executor::cpu`] (threads) and [`executor::gpu`] (the device, the
 //!   one-shot squaring-chain harness, and the persistent-buffer Fermat runner the `bigmont` CLI drives).
+//! - [`io`]: [`io::Batch`] and [`io::Results`], numbers and outcomes as bytes.
 //! - [`kernel`]: kernel configuration and WGSL generation (native and browser targets).
 //! - [`ntheory`]: number-theoretic procedures (modular exponentiation, as a Fermat test).
 //! - [`Error`]: why a problem-level call failed, by what the caller can do about it.
@@ -28,6 +29,7 @@ extern crate self as megamath;
 pub mod arith;
 mod error;
 pub mod executor;
+pub mod io;
 pub mod kernel;
 mod limb32;
 mod limb32sq;

@@ -13,6 +13,7 @@ license.workspace = true
 fault-injection = []
 
 [dependencies]
+blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
 bytemuck = { version = "1.25.2", features = ["derive"] }
 num-bigint = "0.5"
 num-traits = "0.2"

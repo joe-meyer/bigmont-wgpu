@@ -88,3 +88,26 @@ impl RetireRule for FirstHit {
         *outcome != Verdict::Composite
     }
 }
+
+/// The `primality/v1` [`Codebook`](crate::io::Codebook): the codes of [`Verdict::byte`] (0 composite,
+/// 1 probable prime, 2 retest), which are also the bytes the `bigmont` driver has always written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PrimalityV1;
+
+impl crate::io::Codebook for PrimalityV1 {
+    const ID: &'static str = "primality/v1";
+    type Outcome = Verdict;
+
+    fn code(outcome: Verdict) -> u8 {
+        outcome.byte()
+    }
+
+    fn outcome(code: u8) -> Option<Verdict> {
+        match code {
+            0 => Some(Verdict::Composite),
+            1 => Some(Verdict::ProbablePrime),
+            2 => Some(Verdict::Retest),
+            _ => None,
+        }
+    }
+}
