@@ -10,6 +10,8 @@ mod fermat;
 
 pub use fermat::{AnyPrimalityTest, Fermat};
 
+use crate::schedule::RetireRule;
+
 use crate::error::Error;
 use num_bigint::BigUint;
 
@@ -69,5 +71,20 @@ impl Verdict {
             Verdict::ProbablePrime => 1,
             Verdict::Retest => 2,
         }
+    }
+}
+
+/// The primality problem's [`RetireRule`]: a group of candidates (the numbers of one `k`) is finished
+/// at its first [`Verdict::ProbablePrime`] or [`Verdict::Retest`] (a retest has to be dealt with before
+/// the search can go on), or when all its candidates are tested. An outcome this version does not know
+/// (`Verdict` is `#[non_exhaustive]`) counts as a hit too, since it is not a proof of compositeness.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FirstHit;
+
+impl RetireRule for FirstHit {
+    type Outcome = Verdict;
+
+    fn is_hit(&self, outcome: &Verdict) -> bool {
+        *outcome != Verdict::Composite
     }
 }

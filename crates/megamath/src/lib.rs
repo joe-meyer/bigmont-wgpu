@@ -12,6 +12,8 @@
 //! - [`observe`]: events the library reports instead of printing (`Observer`, `Event`).
 //! - [`primality`]: the primality problem: [`primality::Verdict`], the [`primality::PrimalityTest`] trait
 //!   and its method [`primality::Fermat`].
+//! - [`schedule`]: [`schedule::Search`], which tests groups of numbers in waves and retires a group
+//!   at its first hit.
 //! - [`tune`]: the autotuner (candidates, timing, the `Cache` trait, `autotune`).
 //! - [`validate`]: checking a kernel configuration against known answers (`self_test`).
 //!
@@ -34,6 +36,7 @@ pub mod observe;
 pub mod policy;
 pub mod primality;
 mod reference;
+pub mod schedule;
 /// Limb schemes (radix-dependent host helpers) and device capabilities.
 pub mod scheme;
 mod signal;
