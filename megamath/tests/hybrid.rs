@@ -55,6 +55,20 @@ fn want(ns: &[BigUint]) -> Vec<Verdict> {
         .collect()
 }
 
+/// `Backend::Gpu` accepts any adapter, but a bucket the adapter cannot run (no subgroups, as on
+/// WARP) is answered by the CPU and reported as `GpuUnusable`. The verdicts are still checked
+/// above; what these tests are about, the GPU path, did not run, so it is a loud skip (and a
+/// failure unless skips are allowed). Returns whether it skipped.
+fn skip_when_the_gpu_cannot_run_the_kernels(rec: &Recorder) -> bool {
+    match rec.lines().iter().find(|l| l.starts_with("GpuUnusable")) {
+        Some(line) => {
+            common::skip(format!("the adapter cannot run the kernels: {line}"));
+            true
+        }
+        None => false,
+    }
+}
+
 fn gpu_options(min_gpu_batch: usize) -> Options {
     Options {
         backend: Backend::Gpu,
@@ -93,6 +107,9 @@ fn the_gpu_policy_matches_the_reference_and_checks_the_gpu_on_the_cpu() {
     }
     let got = pollster::block_on(h.verdicts(&ns)).expect("verdicts");
     assert_eq!(got, want(&ns));
+    if skip_when_the_gpu_cannot_run_the_kernels(&rec) {
+        return;
+    }
     let report = h.report();
     assert_eq!(report.gpu_tests, 27, "three buckets of nine");
     assert_eq!(report.cpu_tests, 0);
@@ -123,6 +140,9 @@ fn a_lost_device_is_reported_recovered_and_the_bucket_redone() {
         pollster::block_on(h.verdicts(&ns)).expect("first"),
         want(&ns)
     );
+    if skip_when_the_gpu_cannot_run_the_kernels(&rec) {
+        return;
+    }
     h.inject_device_loss();
     assert_eq!(
         pollster::block_on(h.verdicts(&ns)).expect("after the loss"),

@@ -130,8 +130,8 @@ SKIP_REASONS = [
 
 def rust_sources():
     text = []
-    for dirpath, dirnames, filenames in os.walk(os.path.join(REPO, "crates")):
-        dirnames[:] = [d for d in dirnames if d != "target"]
+    for dirpath, dirnames, filenames in os.walk(REPO):
+        dirnames[:] = [d for d in dirnames if d not in ("target", ".git")]
         for name in filenames:
             if name.endswith(".rs"):
                 with open(os.path.join(dirpath, name), encoding="utf-8") as f:
