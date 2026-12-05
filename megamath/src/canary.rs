@@ -1,14 +1,14 @@
-//! The pass/fail decision of `megamath canary`.
+//! The pass/fail decision of a canary run: a batch with known verdicts, tested by [`crate::policy::Hybrid`].
 //!
-//! Comparing final verdicts alone is not enough: the engine already corrects every GPU probable
+//! Comparing final verdicts alone is not enough: the policy already corrects every GPU probable
 //! prime and a sample of GPU composites with the CPU, and a bucket whose GPU run fails is redone on
 //! the CPU, so the final verdicts can all be right while the GPU was wrong or never used. The canary
 //! therefore also fails on any GPU disagreement or error, on any lost GPU device (even one the
-//! engine recovered from), and on a GPU run that tested nothing on the GPU.
+//! policy recovered from), and on a GPU run that tested nothing on the GPU.
 
-use crate::engine::EngineReport;
+use crate::policy::Report;
 
-/// A message when the candidate and expected-verdict counts differ (checked before running the engine).
+/// A message when the candidate and expected-verdict counts differ (checked before running the policy).
 pub fn length_failure(candidates: usize, expected: usize) -> Option<String> {
     (candidates != expected)
         .then(|| format!("{candidates} candidates but {expected} expected verdicts"))
@@ -16,10 +16,16 @@ pub fn length_failure(candidates: usize, expected: usize) -> Option<String> {
 
 /// Every failed canary condition (empty means the canary passes).
 ///
-/// `got` are the engine's verdicts, `want` the expected ones, `report` the engine's counters for the
-/// run and `gpu_active` whether the engine resolved to the GPU backend (`--backend cpu`, or `auto`
+/// `got` are the policy's verdicts, `want` the expected ones (any outcome type that compares, in
+/// practice [`Verdict`](crate::primality::Verdict) or its byte), `report` the policy's counters for
+/// the run and `gpu_active` whether it resolved to the GPU backend (`Backend::Cpu`, or `Auto`
 /// without a usable GPU, is `false`: then having no GPU tests is expected).
-pub fn failures(got: &[u8], want: &[u8], report: &EngineReport, gpu_active: bool) -> Vec<String> {
+pub fn failures<T: PartialEq>(
+    got: &[T],
+    want: &[T],
+    report: &Report,
+    gpu_active: bool,
+) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(msg) = length_failure(got.len(), want.len()) {
         out.push(msg);

@@ -25,13 +25,14 @@
 //! on Windows, `$XDG_CACHE_HOME/megamath/tune.cache` or `~/.cache/megamath/tune.cache` elsewhere); `--no-cache`
 //! tunes every run and writes nothing. With no usable cache location the engine runs without a cache.
 
+use megamath::canary;
 use megamath::executor::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Packing, Squaring};
+use megamath::primality::{FirstHit, Verdict};
+use megamath::schedule::{Search, WavePlan, boundaries_exceed};
 use megamath::tune;
 use megamath::validate;
 use megamath_cli::cache::{self as file_cache, FileCache};
-use megamath_cli::canary;
-use megamath_cli::early_exit::{run_waves, schedule};
 use megamath_cli::engine::{Backend, Engine, EngineReport, Options};
 use megamath_cli::formats;
 use std::fs::{File, OpenOptions, TryLockError};
@@ -351,30 +352,6 @@ fn take_lock(path: Option<&Path>) -> Result<(Option<File>, f64), String> {
     Ok((Some(file), t.elapsed().as_secs_f64()))
 }
 
-/// Whether the schedule for `chunk`, `growth` and a largest k of `s_max` would have more than `limit`
-/// boundaries (`early_exit::schedule(..).len() > limit`). Walks the same steps as that function but only
-/// counts, and stops at the limit, so it never allocates.
-fn schedule_too_long(chunk: i32, growth: f64, s_max: u32, limit: u64) -> bool {
-    let s = i64::from(s_max);
-    let (mut at, mut c, mut n) = (0i64, f64::from(chunk), 1u64); // the schedule starts with boundary 0
-    if n > limit {
-        return true;
-    }
-    while at < s {
-        n += 1;
-        if n > limit {
-            return true;
-        }
-        at = at
-            .saturating_add((c.round_ties_even() as i64).max(1))
-            .min(s);
-        if growth > 1.0 {
-            c *= growth;
-        }
-    }
-    false
-}
-
 fn cmd_verdicts(a: Args) -> Result<ExitCode, String> {
     if let Some(sizes) = a.ee.clone() {
         return cmd_early_exit(a, &sizes);
@@ -411,7 +388,7 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
     let sizes = formats::read_sizes(sizes_path)?;
     // Judged from the sizes alone, before the schedule or the candidates are allocated.
     let s_max = sizes.iter().copied().max().unwrap_or(0);
-    if schedule_too_long(a.chunk, a.growth, s_max, MAX_BOUNDARIES) {
+    if boundaries_exceed(a.chunk, a.growth, s_max, MAX_BOUNDARIES) {
         return Err(format!(
             "megamath: the largest k has {s_max} candidates, which would take more than {MAX_BOUNDARIES} waves with --chunk {} --growth {}; raise --chunk or --growth",
             a.chunk, a.growth
@@ -425,8 +402,6 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
             file.numbers.len()
         ));
     }
-    let bounds = schedule(a.chunk, a.growth, s_max);
-
     let (lock, lock_wait) = take_lock(a.lock.as_deref())?;
     let t = Instant::now();
     let mut engine = Engine::open(a.opts);
@@ -435,22 +410,29 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
     if let Err(m) = engine.require_backend() {
         return Ok(RunError::Config(m).report());
     }
-    let out = match run_waves(
-        &mut engine,
-        &file.numbers,
-        &sizes,
-        &bounds,
-        formats::SKIPPED_BYTE,
-    ) {
-        Ok(out) => out,
-        Err(m) => return Ok(RunError::Failed(m).report()),
+    let plan = WavePlan::Fixed {
+        chunk: a.chunk,
+        growth: a.growth,
     };
+    // The sizes were checked against the candidate count above, so `new` cannot refuse them.
+    let mut search =
+        Search::new(&file.numbers, &sizes, plan, FirstHit).map_err(|e| e.to_string())?;
+    if let Err(e) = pollster::block_on(search.run(&mut engine)) {
+        return Ok(RunError::Failed(e.to_string()).report());
+    }
+    let out = search.finish();
+    let (prp, alarms) = (out.probable_primes(), out.retests());
+    let verdicts: Vec<u8> = out
+        .outcomes
+        .iter()
+        .map(|v| v.map_or(formats::SKIPPED_BYTE, Verdict::byte))
+        .collect();
     let secs = t.elapsed().as_secs_f64();
-    print_engine_summary(&engine, secs, out.prp);
+    print_engine_summary(&engine, secs, prp);
     // The GPU phase is over: free the engine's GPU memory, then let the next process start its waves.
     drop(engine);
     drop(lock);
-    formats::write_verdicts(verdict.as_ref(), file.hash, &out.verdicts)?;
+    formats::write_verdicts(verdict.as_ref(), file.hash, &verdicts)?;
     let count = file.numbers.len() as u64;
     let fraction = if count == 0 {
         0.0
@@ -464,8 +446,8 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
         out.tested,
         out.waves,
         out.tested as f64 / secs.max(1e-9),
-        out.prp,
-        out.alarms,
+        prp,
+        alarms,
     );
     Ok(ExitCode::SUCCESS)
 }
@@ -679,43 +661,5 @@ mod tests {
     fn run_errors_map_to_distinct_exit_statuses() {
         assert_eq!(RunError::Config("x".into()).status(), 2);
         assert_eq!(RunError::Failed("x".into()).status(), 3);
-    }
-
-    /// The length guard must agree with the real schedule, on both sides of the limit.
-    #[test]
-    fn schedule_too_long_agrees_with_the_schedule_it_guards() {
-        let (mut over, mut within) = (0u32, 0u32);
-        for chunk in [-3, 0, 1, 2, 6, 100] {
-            for growth in [0.5, 1.0, 1.15, 2.0] {
-                for s_max in [0u32, 1, 2, 7, 100, 5_000, 250_000] {
-                    let len = schedule(chunk, growth, s_max).len() as u64;
-                    for limit in (1..=60).chain([len - 1, len, len + 1, MAX_BOUNDARIES]) {
-                        let want = len > limit;
-                        assert_eq!(
-                            schedule_too_long(chunk, growth, s_max, limit),
-                            want,
-                            "chunk {chunk} growth {growth} s_max {s_max} limit {limit} ({len} boundaries)"
-                        );
-                        if want {
-                            over += 1;
-                        } else {
-                            within += 1;
-                        }
-                    }
-                }
-            }
-        }
-        assert!(
-            over > 500 && within > 500,
-            "both outcomes are exercised ({over} over, {within} within)"
-        );
-        // The real limit: 999_999 steps of 1 make exactly 1_000_000 boundaries (allowed), one more is refused.
-        assert!(!schedule_too_long(1, 1.0, 999_999, MAX_BOUNDARIES));
-        assert!(schedule_too_long(1, 1.0, 1_000_000, MAX_BOUNDARIES));
-        assert!(schedule_too_long(1, 1.0, u32::MAX, MAX_BOUNDARIES));
-        assert!(
-            !schedule_too_long(1, 1.15, u32::MAX, MAX_BOUNDARIES),
-            "a growing schedule over a huge k is short"
-        );
     }
 }

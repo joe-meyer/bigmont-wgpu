@@ -1,6 +1,9 @@
-//! Pure early-exit logic: no GPU needed.
+//! The wave search with early exit (`megamath::schedule::Search` with `FirstHit`), against a fake
+//! method and an independent model: no GPU needed.
 
-use megamath_cli::early_exit::{EeOutcome, VerdictSource, run_waves, schedule};
+use megamath::Error;
+use megamath::primality::{FirstHit, PrimalityTest, Verdict};
+use megamath::schedule::{Search, WavePlan, boundaries_exceed, fixed_boundaries as schedule};
 use megamath_support::XorShift64;
 use num_bigint::BigUint;
 use num_traits::ToPrimitive;
@@ -38,15 +41,15 @@ impl FakeSource {
     }
 }
 
-impl VerdictSource for FakeSource {
-    fn verdicts(&mut self, ns: &[BigUint]) -> Result<Vec<u8>, String> {
+impl PrimalityTest for FakeSource {
+    async fn verdicts(&mut self, ns: &[BigUint]) -> Result<Vec<Verdict>, Error> {
         let idx: Vec<u64> = ns.iter().map(|n| n.to_u64().unwrap()).collect();
         let call_no = self.calls.len();
         self.calls.push(idx.clone());
         if let Some((at, msg)) = &self.fail_on_call
             && *at == call_no
         {
-            return Err(msg.clone());
+            return Err(Error::Failed(msg.clone()));
         }
         let mut out: Vec<u8> = idx.iter().map(|&i| self.answer(i)).collect();
         if self.len_delta < 0 {
@@ -54,8 +57,56 @@ impl VerdictSource for FakeSource {
         } else {
             out.extend(std::iter::repeat_n(0, self.len_delta as usize));
         }
-        Ok(out)
+        Ok(out
+            .into_iter()
+            .map(|b| match b {
+                0 => Verdict::Composite,
+                1 => Verdict::ProbablePrime,
+                _ => Verdict::Retest,
+            })
+            .collect())
     }
+}
+
+/// What a wave run produced, as the command-line driver reports it.
+#[derive(Debug, PartialEq, Eq)]
+struct EeOutcome {
+    /// One byte per candidate: the verdict if tested, `marker` if skipped.
+    verdicts: Vec<u8>,
+    tested: u64,
+    waves: u32,
+    prp: u64,
+    alarms: u64,
+}
+
+/// Runs the search over `numbers` with explicit `boundaries` and reduces it to bytes and counts.
+fn run_waves(
+    src: &mut FakeSource,
+    numbers: &[BigUint],
+    sizes: &[u32],
+    boundaries: &[u32],
+    marker: u8,
+) -> Result<EeOutcome, String> {
+    let mut search = Search::new(
+        numbers,
+        sizes,
+        WavePlan::Boundaries(boundaries.to_vec()),
+        FirstHit,
+    )
+    .map_err(|e| e.to_string())?;
+    pollster::block_on(search.run(src)).map_err(|e| e.to_string())?;
+    let done = search.finish();
+    Ok(EeOutcome {
+        verdicts: done
+            .outcomes
+            .iter()
+            .map(|v| v.map_or(marker, Verdict::byte))
+            .collect(),
+        tested: done.tested,
+        waves: done.waves,
+        prp: done.probable_primes(),
+        alarms: done.retests(),
+    })
 }
 
 fn numbers(count: u64) -> Vec<BigUint> {
@@ -382,4 +433,43 @@ fn run_waves_matches_an_independent_model_on_random_layouts() {
             "{ctx}"
         );
     }
+}
+
+/// The length guard must agree with the real schedule, on both sides of the limit.
+#[test]
+fn boundaries_exceed_agrees_with_the_schedule_it_guards() {
+    const LIMIT: u64 = 1_000_000;
+    let (mut over, mut within) = (0u32, 0u32);
+    for chunk in [-3, 0, 1, 2, 6, 100] {
+        for growth in [0.5, 1.0, 1.15, 2.0] {
+            for s_max in [0u32, 1, 2, 7, 100, 5_000, 250_000] {
+                let len = schedule(chunk, growth, s_max).len() as u64;
+                for limit in (1..=60).chain([len - 1, len, len + 1, LIMIT]) {
+                    let want = len > limit;
+                    assert_eq!(
+                        boundaries_exceed(chunk, growth, s_max, limit),
+                        want,
+                        "chunk {chunk} growth {growth} s_max {s_max} limit {limit} ({len} boundaries)"
+                    );
+                    if want {
+                        over += 1;
+                    } else {
+                        within += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        over > 500 && within > 500,
+        "both outcomes are exercised ({over} over, {within} within)"
+    );
+    // 999_999 steps of 1 make exactly 1_000_000 boundaries (allowed), one more is refused.
+    assert!(!boundaries_exceed(1, 1.0, 999_999, LIMIT));
+    assert!(boundaries_exceed(1, 1.0, 1_000_000, LIMIT));
+    assert!(boundaries_exceed(1, 1.0, u32::MAX, LIMIT));
+    assert!(
+        !boundaries_exceed(1, 1.15, u32::MAX, LIMIT),
+        "a growing schedule over a huge k is short"
+    );
 }

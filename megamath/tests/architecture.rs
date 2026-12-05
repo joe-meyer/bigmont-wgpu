@@ -43,6 +43,7 @@ const RANKS: &[(&str, u8)] = &[
     ("validate", 7),
     ("schedule", 7),
     ("policy", 8),
+    ("canary", 8),
     ("prelude", 9),
 ];
 
