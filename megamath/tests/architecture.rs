@@ -21,6 +21,7 @@ const RANKS: &[(&str, u8)] = &[
     ("arith", 0),
     ("reference", 0),
     ("signal", 0),
+    ("verdict", 0),
     ("scheme", 1),
     // The kernel generators (a facade and the code it calls).
     ("kernel", 2),
@@ -43,32 +44,12 @@ const RANKS: &[(&str, u8)] = &[
     ("validate", 7),
     ("schedule", 7),
     ("policy", 8),
+    ("canary", 8),
     ("prelude", 9),
 ];
 
-/// Imports that point up today, with why. Remove an entry when its import goes away.
-const KNOWN_INVERSIONS: &[(&str, &str, &str)] = &[
-    (
-        "executor::cpu",
-        "primality",
-        "the CPU batch functions answer with primality::Verdict",
-    ),
-    (
-        "executor::gpu",
-        "primality",
-        "the Fermat runner answers with primality::Verdict",
-    ),
-    (
-        "ntheory",
-        "primality",
-        "modexp's Gerbicz-checked mode answers with primality::Verdict",
-    ),
-    (
-        "primality",
-        "policy",
-        "AnyPrimalityTest, the closed set of methods, has a Hybrid variant",
-    ),
-];
+/// Imports that point up today, with why. Empty: keep it so; add an entry only with the reason.
+const KNOWN_INVERSIONS: &[(&str, &str, &str)] = &[];
 
 fn rank(module: &str) -> Option<u8> {
     RANKS.iter().find(|(m, _)| *m == module).map(|(_, r)| *r)

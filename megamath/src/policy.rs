@@ -20,7 +20,7 @@ use crate::executor::gpu::runner::{DEFAULT_CAPACITY, Runner};
 use crate::executor::gpu::{AdapterSelector, Gpu, is_device_error, same_adapter};
 use crate::kernel::KernelConfig;
 use crate::observe::{AlarmSource, Event, Observer};
-use crate::primality::{PrimalityTest, Verdict};
+use crate::primality::{Fermat, PrimalityTest, Verdict};
 use crate::tune::{self, Cache};
 use crate::validate;
 use num_bigint::BigUint;
@@ -846,6 +846,38 @@ fn integrity_pass(
 // The integration tests' helpers (the skip rule, the device from the environment). Declared here, not
 // inside `mod tests`: a `#[path]` in an inline module resolves through a directory that does not
 // exist, which only Windows tolerates.
+/// Whichever primality method was chosen: the set is closed (it lives here, above both the methods and
+/// [`Hybrid`], so it can hold either), so this is an enum rather than a boxed
+/// trait object (`async fn` in a trait is not object-safe), which costs nothing and works on wasm.
+#[non_exhaustive]
+pub enum AnyPrimalityTest {
+    /// The base-2 Fermat test.
+    Fermat(Fermat),
+    /// The hybrid policy: GPU first, CPU re-checks and fallback.
+    Hybrid(Box<Hybrid>),
+}
+
+impl From<Hybrid> for AnyPrimalityTest {
+    fn from(h: Hybrid) -> AnyPrimalityTest {
+        AnyPrimalityTest::Hybrid(Box::new(h))
+    }
+}
+
+impl From<Fermat> for AnyPrimalityTest {
+    fn from(f: Fermat) -> AnyPrimalityTest {
+        AnyPrimalityTest::Fermat(f)
+    }
+}
+
+impl PrimalityTest for AnyPrimalityTest {
+    async fn verdicts(&mut self, ns: &[BigUint]) -> Result<Vec<Verdict>, Error> {
+        match self {
+            AnyPrimalityTest::Fermat(f) => f.verdicts(ns).await,
+            AnyPrimalityTest::Hybrid(h) => h.verdicts(ns).await,
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "../tests/common/mod.rs"]
 mod test_common;

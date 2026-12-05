@@ -7,7 +7,6 @@ use crate::executor::cpu;
 use crate::executor::gpu::Gpu;
 use crate::executor::gpu::runner::{DEFAULT_CAPACITY, Runner};
 use crate::kernel::KernelConfig;
-use crate::policy::Hybrid;
 use num_bigint::BigUint;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -185,35 +184,4 @@ async fn gpu_verdicts(
         }
     }
     Ok(out)
-}
-
-/// Whichever primality method was chosen: the set is closed, so this is an enum rather than a boxed
-/// trait object (`async fn` in a trait is not object-safe), which costs nothing and works on wasm.
-#[non_exhaustive]
-pub enum AnyPrimalityTest {
-    /// The base-2 Fermat test.
-    Fermat(Fermat),
-    /// The hybrid policy: GPU first, CPU re-checks and fallback.
-    Hybrid(Box<Hybrid>),
-}
-
-impl From<Hybrid> for AnyPrimalityTest {
-    fn from(h: Hybrid) -> AnyPrimalityTest {
-        AnyPrimalityTest::Hybrid(Box::new(h))
-    }
-}
-
-impl From<Fermat> for AnyPrimalityTest {
-    fn from(f: Fermat) -> AnyPrimalityTest {
-        AnyPrimalityTest::Fermat(f)
-    }
-}
-
-impl PrimalityTest for AnyPrimalityTest {
-    async fn verdicts(&mut self, ns: &[BigUint]) -> Result<Vec<Verdict>, Error> {
-        match self {
-            AnyPrimalityTest::Fermat(f) => f.verdicts(ns).await,
-            AnyPrimalityTest::Hybrid(h) => h.verdicts(ns).await,
-        }
-    }
 }
