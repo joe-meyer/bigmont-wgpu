@@ -83,5 +83,6 @@ pub mod tune;
 mod unrolled;
 mod unrolledsq;
 pub mod validate;
+mod verdict;
 
 pub use error::Error;

@@ -13,9 +13,7 @@ pub use crate::executor::gpu::{AdapterSelector, Gpu};
 pub use crate::io::{Batch, Entry, Results};
 pub use crate::kernel::KernelConfig;
 pub use crate::observe::{Event, Observer, Silent};
-pub use crate::policy::{Backend, Hybrid};
-pub use crate::primality::{
-    AnyPrimalityTest, Fermat, FirstHit, PrimalityTest, PrimalityV1, Verdict,
-};
+pub use crate::policy::{AnyPrimalityTest, Backend, Hybrid};
+pub use crate::primality::{Fermat, FirstHit, PrimalityTest, PrimalityV1, Verdict};
 pub use crate::schedule::{Search, WavePlan};
 pub use crate::tune::{Cache, MemoryCache, SchemeChoice};

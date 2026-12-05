@@ -26,8 +26,8 @@
 use super::{Gpu, Kernel, Mode, guarded};
 use crate::arith::montgomery::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
 use crate::kernel::{KernelConfig, Variant};
-use crate::primality::Verdict;
 use crate::scheme::LimbScheme;
+use crate::verdict::Verdict;
 use num_bigint::BigUint;
 use num_traits::One;
 use web_time::Instant;
