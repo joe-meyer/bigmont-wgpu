@@ -1,6 +1,9 @@
 //! The driver engine: a blocking wrapper over [`megamath::policy::Hybrid`] that fills in what the
 //! shell owns (the tuning cache file, the stderr log) and speaks in verdict bytes.
 //!
+//! The engine is also a [`PrimalityTest`] (it answers [`Verdict`]s), so the library's search
+//! (`megamath::schedule::Search`) can drive it.
+//!
 //! Verdicts: `n < 2` or even `n != 2` is 0 (composite), `n == 2` is 1, everything else comes from
 //! a backend. The engine returns 2 (a Gerbicz alarm) only with `Options::gec`. The policy itself
 //! (bucketing by bit length, GPU or CPU, the CPU re-checks, device-loss recovery) is `Hybrid`'s;
@@ -10,7 +13,7 @@ use crate::cache::FileCache;
 use crate::log::StderrObserver;
 use megamath::executor::gpu::AdapterSelector;
 use megamath::policy::{Hybrid, Options as PolicyOptions};
-use megamath::primality::PrimalityTest;
+use megamath::primality::{PrimalityTest, Verdict};
 use megamath::tune::{self, Cache};
 use num_bigint::BigUint;
 use std::path::PathBuf;
@@ -162,5 +165,11 @@ impl Engine {
     #[cfg(feature = "fault-injection")]
     pub fn inject_adapter_change(&mut self) {
         self.hybrid.inject_adapter_change();
+    }
+}
+
+impl PrimalityTest for Engine {
+    async fn verdicts(&mut self, ns: &[BigUint]) -> Result<Vec<Verdict>, megamath::Error> {
+        self.hybrid.verdicts(ns).await
     }
 }

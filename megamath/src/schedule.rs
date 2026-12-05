@@ -53,6 +53,30 @@ pub fn fixed_boundaries(chunk: i32, growth: f64, s_max: u32) -> Vec<u32> {
     bounds
 }
 
+/// Whether [`fixed_boundaries`] with these arguments would return more than `limit` boundaries.
+/// Walks the same steps but only counts, and stops at the limit, so it never allocates: a driver can
+/// refuse an absurd `chunk`/`growth` before it builds the schedule.
+pub fn boundaries_exceed(chunk: i32, growth: f64, s_max: u32, limit: u64) -> bool {
+    let s = i64::from(s_max);
+    let (mut at, mut c, mut n) = (0i64, f64::from(chunk), 1u64); // the schedule starts with boundary 0
+    if n > limit {
+        return true;
+    }
+    while at < s {
+        n += 1;
+        if n > limit {
+            return true;
+        }
+        at = at
+            .saturating_add((c.round_ties_even() as i64).max(1))
+            .min(s);
+        if growth > 1.0 {
+            c *= growth;
+        }
+    }
+    false
+}
+
 /// Which positions to test next, across all live groups.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WavePlan {
@@ -119,6 +143,25 @@ pub struct SearchOutcome<O> {
     pub tested: u64,
     /// Method calls that carried at least one number.
     pub waves: u32,
+}
+
+impl SearchOutcome<Verdict> {
+    /// Tested numbers answered [`Verdict::ProbablePrime`]. A skipped position (`None`) never counts.
+    pub fn probable_primes(&self) -> u64 {
+        self.count(Verdict::ProbablePrime)
+    }
+
+    /// Tested numbers answered [`Verdict::Retest`] (a Gerbicz alarm).
+    pub fn retests(&self) -> u64 {
+        self.count(Verdict::Retest)
+    }
+
+    fn count(&self, verdict: Verdict) -> u64 {
+        self.outcomes
+            .iter()
+            .filter(|o| **o == Some(verdict))
+            .count() as u64
+    }
 }
 
 /// One group's progress.
@@ -313,6 +356,16 @@ impl<'a, R: RetireRule> Search<'a, R> {
         }))
     }
 
+    /// Steps with `run` until the search is over (see [`Search::step_with`]). On `Err` the search is
+    /// as it was before the failed wave; [`Search::finish`] still gives what was answered so far.
+    pub async fn run_with(
+        &mut self,
+        mut run: impl AsyncFnMut(&[BigUint]) -> Result<Vec<R::Outcome>, Error>,
+    ) -> Result<(), Error> {
+        while self.step_with(&mut run).await?.is_some() {}
+        Ok(())
+    }
+
     /// What was tested and answered so far (a finished search, or one given up on).
     pub fn finish(self) -> SearchOutcome<R::Outcome> {
         SearchOutcome {
@@ -335,6 +388,12 @@ impl<R: RetireRule<Outcome = Verdict>> Search<'_, R> {
     /// [`Search::step_with`] with a primality test as the method.
     pub async fn step(&mut self, test: &mut impl PrimalityTest) -> Result<Option<Wave>, Error> {
         self.step_with(async |ns: &[BigUint]| test.verdicts(ns).await)
+            .await
+    }
+
+    /// [`Search::run_with`] with a primality test as the method.
+    pub async fn run(&mut self, test: &mut impl PrimalityTest) -> Result<(), Error> {
+        self.run_with(async |ns: &[BigUint]| test.verdicts(ns).await)
             .await
     }
 }
@@ -395,6 +454,29 @@ mod tests {
         assert_eq!(fixed_boundaries(0, 1.15, 3), vec![0, 1, 2, 3]);
         assert_eq!(fixed_boundaries(6, 1.15, 0), vec![0]);
         assert_eq!(fixed_boundaries(i32::MAX, 1.15, 10), vec![0, 10]);
+    }
+
+    #[test]
+    fn boundaries_exceed_agrees_with_the_length_of_the_schedule() {
+        for (chunk, growth, s_max) in [
+            (6, 1.15, 100),
+            (6, 1.0, 20),
+            (0, 1.15, 3),
+            (-4, 1.0, 2),
+            (2, 1.75, 12),
+            (i32::MAX, 1.15, 10),
+            (3, f64::NAN, 7),
+            (6, 1.15, 0),
+        ] {
+            let len = fixed_boundaries(chunk, growth, s_max).len() as u64;
+            for limit in [0, len - 1, len, len + 1] {
+                assert_eq!(
+                    boundaries_exceed(chunk, growth, s_max, limit),
+                    len > limit,
+                    "{chunk} {growth} {s_max} limit {limit}"
+                );
+            }
+        }
     }
 
     #[test]

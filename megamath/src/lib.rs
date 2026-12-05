@@ -21,6 +21,7 @@
 //! - [`tune`] and [`validate`]: choosing the fastest kernel shape for an adapter and checking it
 //!   against known answers.
 //! - [`policy`]: [`policy::Hybrid`], GPU first with CPU re-checks and fallback on device loss.
+//! - [`canary`]: the pass/fail decision of a run against known verdicts.
 //! - [`schedule`]: [`schedule::Search`], which tests groups of numbers in waves and retires a group at
 //!   its first hit.
 //! - [`observe`]: the events the library reports instead of printing.
@@ -63,6 +64,7 @@
 extern crate self as megamath;
 
 pub mod arith;
+pub mod canary;
 mod error;
 pub mod executor;
 pub mod io;
