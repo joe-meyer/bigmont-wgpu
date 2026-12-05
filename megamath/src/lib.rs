@@ -1,0 +1,87 @@
+//! Algorithms on very large numbers, on GPUs (wgpu: Vulkan, DX12, Metal, and WebGPU in a browser) and
+//! CPUs. Today that is the base-2 Fermat probable-prime test at sizes of up to a few thousand bits,
+//! run by generated WGSL kernels (cooperative Montgomery arithmetic, 13-bit or 32-bit limbs) and by a
+//! pure-Rust 64-bit-limb CPU backend, with an autotuner that picks the fastest kernel shape per adapter.
+//!
+//! # Where things are
+//!
+//! **Math**: what is computed.
+//! - [`arith`]: number representations and multiplication (Montgomery form, on the host and as
+//!   kernel sources).
+//! - [`ntheory`]: number-theoretic functions built on `arith`: modular exponentiation, as a Fermat
+//!   test with an optional Gerbicz-Li error check.
+//! - [`primality`]: the primality problem: the outcome [`primality::Verdict`], the
+//!   [`primality::PrimalityTest`] trait and its method [`primality::Fermat`], and the rule
+//!   [`primality::FirstHit`] a search uses.
+//!
+//! **Runtime**: where and how it runs.
+//! - [`executor`]: where work runs, [`executor::cpu`] (threads) and [`executor::gpu`] (the device,
+//!   compiled [`executor::gpu::Kernel`]s, the persistent-buffer [`executor::gpu::runner::Runner`]).
+//! - [`kernel`]: kernel configurations and the WGSL generators (native and browser targets).
+//! - [`tune`] and [`validate`]: choosing the fastest kernel shape for an adapter and checking it
+//!   against known answers.
+//! - [`policy`]: [`policy::Hybrid`], GPU first with CPU re-checks and fallback on device loss.
+//! - [`schedule`]: [`schedule::Search`], which tests groups of numbers in waves and retires a group at
+//!   its first hit.
+//! - [`observe`]: the events the library reports instead of printing.
+//!
+//! **Data**: [`io`], numbers and outcomes as bytes ([`io::Batch`], [`io::Results`]).
+//!
+//! [`prelude`] re-exports the items most programs need, and [`Error`] says what a failed call asks of
+//! its caller (reopen the device, fix the input, fall back).
+//!
+//! # A first test
+//!
+//! ```
+//! use megamath::prelude::*;
+//! use num_bigint::BigUint;
+//!
+//! # pollster::block_on(async {
+//! let mut test = Fermat::cpu(0); // every core
+//! let numbers: Vec<BigUint> = [97u32, 91, 65_537].map(BigUint::from).to_vec();
+//! let verdicts = test.verdicts(&numbers).await?;
+//! assert_eq!(verdicts, [Verdict::ProbablePrime, Verdict::Composite, Verdict::ProbablePrime]);
+//! # Ok::<(), Error>(())
+//! # }).unwrap();
+//! ```
+//!
+//! On a GPU, open a [`executor::gpu::Gpu`] and use [`primality::Fermat::tuned`], which times the
+//! kernel shapes the adapter can run and keeps the fastest that passes the self-test.
+//!
+//! # Rules the library keeps
+//!
+//! - The work is `async` (a browser cannot block); native callers run it with `pollster::block_on`.
+//!   There are no blocking twins.
+//! - It reads no environment variables and prints nothing: shells read the environment, and the
+//!   library reports through an [`observe::Observer`].
+//! - Layers are compile-time structure, never a call per arithmetic operation: the executor boundary
+//!   is crossed once per batch.
+//! - Test hooks that simulate faulty devices exist only with the `fault-injection` feature.
+
+// The unit tests share helpers with the integration tests (`tests/common`), which name this crate.
+#[cfg(test)]
+extern crate self as megamath;
+
+pub mod arith;
+mod error;
+pub mod executor;
+pub mod io;
+pub mod kernel;
+mod limb32;
+mod limb32sq;
+pub mod ntheory;
+pub mod observe;
+pub mod policy;
+pub mod prelude;
+pub mod primality;
+mod reference;
+pub mod schedule;
+/// Limb schemes (radix-dependent host helpers) and device capabilities.
+pub mod scheme;
+mod signal;
+pub mod tune;
+mod unrolled;
+mod unrolledsq;
+pub mod validate;
+
+pub use error::Error;

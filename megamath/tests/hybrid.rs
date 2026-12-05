@@ -1,0 +1,186 @@
+//! The hybrid policy through the library API: verdicts against the exact reference, the observer
+//! seeing what the policy would otherwise print, and recovery from a lost device.
+
+mod common;
+
+use megamath::observe::{Event, Observer, Silent};
+use megamath::policy::{Backend, Hybrid, Options};
+use megamath::primality::{AnyPrimalityTest, PrimalityTest, Verdict};
+use megamath_support::{XorShift64, fermat_base2, random_odd_modulus, random_prp};
+use num_bigint::BigUint;
+use std::sync::{Arc, Mutex};
+
+/// Records every event as its `Debug` text, through a handle the test keeps.
+#[derive(Clone, Default)]
+struct Recorder(Arc<Mutex<Vec<String>>>);
+
+impl Observer for Recorder {
+    fn event(&self, event: &Event<'_>) {
+        self.0.lock().unwrap().push(format!("{event:?}"));
+    }
+}
+
+impl Recorder {
+    fn lines(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+/// Degenerate inputs (0, 1, 2, even), then odd numbers of three lengths, composites and probable
+/// primes, enough per length to pass a small `min_gpu_batch`.
+fn batch() -> Vec<BigUint> {
+    let mut rng = XorShift64::new(0xB1D0_0001);
+    let mut ns: Vec<BigUint> = [0u32, 1, 2, 4, 100].map(BigUint::from).to_vec();
+    for bits in [64u32, 200, 1019] {
+        for _ in 0..6 {
+            ns.push(random_odd_modulus(&mut rng, bits));
+        }
+        for _ in 0..3 {
+            ns.push(random_prp(&mut rng, bits));
+        }
+    }
+    ns
+}
+
+fn want(ns: &[BigUint]) -> Vec<Verdict> {
+    ns.iter()
+        .map(|n| {
+            let two = BigUint::from(2u32);
+            if n < &two || !n.bit(0) {
+                Verdict::from_prp(n == &two)
+            } else {
+                Verdict::from_prp(fermat_base2(n))
+            }
+        })
+        .collect()
+}
+
+/// `Backend::Gpu` accepts any adapter, but a bucket the adapter cannot run (no subgroups, as on
+/// WARP) is answered by the CPU and reported as `GpuUnusable`. The verdicts are still checked
+/// above; what these tests are about, the GPU path, did not run, so it is a loud skip (and a
+/// failure unless skips are allowed). Returns whether it skipped.
+fn skip_when_the_gpu_cannot_run_the_kernels(rec: &Recorder) -> bool {
+    match rec.lines().iter().find(|l| l.starts_with("GpuUnusable")) {
+        Some(line) => {
+            common::skip(format!("the adapter cannot run the kernels: {line}"));
+            true
+        }
+        None => false,
+    }
+}
+
+fn gpu_options(min_gpu_batch: usize) -> Options {
+    Options {
+        backend: Backend::Gpu,
+        selector: common::selector_from_env(),
+        poll_timeout: common::poll_timeout_from_env(),
+        min_gpu_batch,
+        verify_rate: 3,
+        ..Options::default()
+    }
+}
+
+#[test]
+fn the_cpu_policy_is_a_primality_test_like_any_other() {
+    let ns = batch();
+    let mut any: AnyPrimalityTest = pollster::block_on(Hybrid::open(
+        Options {
+            backend: Backend::Cpu,
+            ..Options::default()
+        },
+        None,
+        Box::new(Silent),
+    ))
+    .into();
+    let got = pollster::block_on(any.verdicts(&ns)).expect("verdicts");
+    assert_eq!(got, want(&ns));
+}
+
+#[test]
+fn the_gpu_policy_matches_the_reference_and_checks_the_gpu_on_the_cpu() {
+    let ns = batch();
+    let rec = Recorder::default();
+    let mut h = pollster::block_on(Hybrid::open(gpu_options(2), None, Box::new(rec.clone())));
+    if !h.gpu_active() {
+        common::skip(format!("no usable GPU: {}", h.describe()));
+        return;
+    }
+    let got = pollster::block_on(h.verdicts(&ns)).expect("verdicts");
+    assert_eq!(got, want(&ns));
+    if skip_when_the_gpu_cannot_run_the_kernels(&rec) {
+        return;
+    }
+    let report = h.report();
+    assert_eq!(report.gpu_tests, 27, "three buckets of nine");
+    assert_eq!(report.cpu_tests, 0);
+    assert!(report.rechecks >= 9, "every probable prime is re-checked");
+    assert_eq!(
+        (report.prp_disagreements, report.composite_disagreements),
+        (0, 0)
+    );
+    assert_eq!(report.tuned_classes, 3);
+    // Tuning reports its timings to the observer, not to stderr.
+    assert!(
+        rec.lines().iter().any(|l| l.starts_with("Timed")),
+        "{:?}",
+        rec.lines()
+    );
+}
+
+#[test]
+fn a_lost_device_is_reported_recovered_and_the_bucket_redone() {
+    let ns = batch();
+    let rec = Recorder::default();
+    let mut h = pollster::block_on(Hybrid::open(gpu_options(2), None, Box::new(rec.clone())));
+    if !h.gpu_active() {
+        common::skip(format!("no usable GPU: {}", h.describe()));
+        return;
+    }
+    assert_eq!(
+        pollster::block_on(h.verdicts(&ns)).expect("first"),
+        want(&ns)
+    );
+    if skip_when_the_gpu_cannot_run_the_kernels(&rec) {
+        return;
+    }
+    h.inject_device_loss();
+    assert_eq!(
+        pollster::block_on(h.verdicts(&ns)).expect("after the loss"),
+        want(&ns)
+    );
+    let report = h.report();
+    assert_eq!(report.device_losses, 1);
+    assert_eq!(report.device_recoveries, 1);
+    assert!(h.gpu_active());
+    let lines = rec.lines();
+    assert!(
+        lines.iter().any(|l| l.starts_with("DeviceFailed")),
+        "{lines:?}"
+    );
+    assert!(lines.iter().any(|l| l.starts_with("Reopened")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.starts_with("Injected")), "{lines:?}");
+}
+
+#[test]
+fn a_demanded_gpu_that_is_not_there_is_an_error_not_a_cpu_answer() {
+    // Under Backend::Gpu an adapter that cannot be opened fails the call.
+    let mut h = pollster::block_on(Hybrid::open(
+        Options {
+            backend: Backend::Gpu,
+            selector: megamath::executor::gpu::AdapterSelector {
+                name: Some("no such adapter anywhere".into()),
+                ..Default::default()
+            },
+            ..Options::default()
+        },
+        None,
+        Box::new(Silent),
+    ));
+    assert!(!h.gpu_active());
+    let err = pollster::block_on(h.verdicts(&[BigUint::from(7u32)])).expect_err("no gpu");
+    assert!(
+        err.to_string()
+            .contains("GPU backend requested but unavailable"),
+        "{err}"
+    );
+}

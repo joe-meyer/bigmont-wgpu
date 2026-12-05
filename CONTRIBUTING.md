@@ -46,8 +46,8 @@ contributors can then pick it up. Please don't claim coverage you didn't run.
 Keep every section of the PR template; CI checks that they are all there. In
 "Tested on", tick one box per vendor: "tested" (with the GPU model, driver and
 OS/backend), "not tested" or "n/a". CI requires at least one vendor "tested" for
-PRs that touch `crates/*/src`, Cargo manifests, or non-markdown files under
-`web/`. If testing truly cannot matter for such a PR (a refactor, a doc comment),
+PRs that touch `megamath/src`, `shells/*/src`, Cargo manifests, or non-markdown files under
+`tests/browser/pages/`. If testing truly cannot matter for such a PR (a refactor, a doc comment),
 tick "n/a" for every vendor instead: that passes, but CI flags it so a maintainer
 looks closer. Docs-only and CI-only PRs just tick "n/a".
 

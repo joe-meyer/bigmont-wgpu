@@ -1,0 +1,12 @@
+[package]
+name = "megamath-support"
+description = "Ground truth for megamath's tests: exact big-integer references and random generators (not published)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+num-bigint = "0.5"
+num-traits = "0.2"
