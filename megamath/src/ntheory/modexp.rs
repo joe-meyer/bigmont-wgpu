@@ -8,7 +8,7 @@
 
 use crate::arith::montgomery::cpu::{Mont, MontOps, to_limbs};
 use crate::arith::montgomery::{GEC_BLOCK, gec_blocks, gec_window_sum_words};
-use crate::primality::Verdict;
+use crate::verdict::Verdict;
 use num_bigint::BigUint;
 use num_traits::One;
 

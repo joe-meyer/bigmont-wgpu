@@ -5,7 +5,7 @@
 //! inline on the caller.
 
 use crate::ntheory::modexp::{fermat_base2, fermat_base2_gec};
-use crate::primality::Verdict;
+use crate::verdict::Verdict;
 use num_bigint::BigUint;
 
 /// Whether this build runs everything on the calling thread (wasm32 has no threads to spawn).

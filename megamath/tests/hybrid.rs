@@ -4,8 +4,8 @@
 mod common;
 
 use megamath::observe::{Event, Observer, Silent};
-use megamath::policy::{Backend, Hybrid, Options};
-use megamath::primality::{AnyPrimalityTest, PrimalityTest, Verdict};
+use megamath::policy::{AnyPrimalityTest, Backend, Hybrid, Options};
+use megamath::primality::{PrimalityTest, Verdict};
 use megamath_support::{XorShift64, fermat_base2, random_odd_modulus, random_prp};
 use num_bigint::BigUint;
 use std::sync::{Arc, Mutex};
