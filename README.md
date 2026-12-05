@@ -1,9 +1,13 @@
-# bigmont-wgpu
+# megamath
 
 A portable GPU engine for batched base-2 Fermat probable-prime tests of large integers (tested up to about 2,000
 bits), on any GPU that [wgpu](https://wgpu.rs) supports, with a pure-Rust CPU fallback and kernels written so they can
 also run in a browser through WebGPU. It was built for prime-gap searches, but the engine itself is generic: it takes
 a list of odd integers and returns one verdict each.
+
+The repository was renamed from `bigmont-wgpu` to `megamath`, after its library, and the command-line tool, the `BIGMONT_*`
+environment variables and the tuning-cache folder were renamed with it (see the changelog). GitHub redirects the old
+repository address.
 
 **Status: experimental.** Verdicts are checked against independent references, but performance is still being tuned,
 some platforms are untested, and the evidence behind several design choices is thin. Known gaps are tracked in the
@@ -26,7 +30,7 @@ This project exists to make that work run on all of them from one code base, and
 - **Measured, not assumed.** Which kernel shape is fastest differs by GPU, driver and generation, so the autotuner
   measures on the actual device and verifies each candidate against a CPU reference before using it.
 - **A CPU path that always works.** With no usable GPU the pure-Rust backend gives the same verdicts.
-- **One documented file format.** The `bigmont` driver reads candidate files and writes verdict files in the library's
+- **One documented file format.** The `megamath` driver reads candidate files and writes verdict files in the library's
   own container (`megamath::io`: `Batch` and `Results`, magic `MEGAMATH`, a checksum, and a hash that ties the verdicts to
   the candidates they answer). The `G2C1` and `G2V1` files of the CUDA-based pipeline this driver was first built to
   replace are no longer read or written, so that pipeline's feeders have to adapt (the verdict codes are unchanged:
@@ -36,7 +40,7 @@ Raw speed matters, but it comes second: where portability and speed conflict, po
 
 ## What it does
 
-- The engine (`megamath`, `Runner::fermat_async`) takes plain big integers and returns Fermat verdicts. The `bigmont`
+- The engine (`megamath`, `Runner::fermat_async`) takes plain big integers and returns Fermat verdicts. The `megamath`
   command-line driver is one ready-made front end on top of it.
 - The driver also implements the in-driver early-exit interface (`--bins`, `--ee SIZES`, `--chunk`, `--growth`, `--lock`)
   of the existing CUDA pipeline's feeders: candidates are grouped into ks, tested in waves, and a k stops at its first
@@ -70,22 +74,22 @@ CPU backend runs instead.
 cargo build --release
 
 # Pick and verify the fastest kernel for this machine (writes a per-user cache)
-target/release/bigmont tune --bits 2029
+target/release/megamath tune --bits 2029
 
 # Test a candidate file; writes a verdict file
-target/release/bigmont cand.bin verdict.bin
+target/release/megamath cand.bin verdict.bin
 
 # Same, with a known-answer check against an expected verdict file
-target/release/bigmont canary cand.bin expected.bin
+target/release/megamath canary cand.bin expected.bin
 
 # Make a candidate file of random odd 2,029-bit numbers plus a few probable primes
-cargo run --release -p bigmont-cli --example make_candidates -- --bits 2029 131072 7 cand.bin
+cargo run --release -p megamath-cli --example make_candidates -- --bits 2029 131072 7 cand.bin
 ```
 
 Useful flags: `--backend auto|gpu|cpu`, `--adapter SUBSTR` and `--vk-backend SUBSTR` to pick a device, `--limbs
-auto|13|32`, `--retune`, `--cache PATH | --no-cache`, `--verify-rate N`, `--gec`, `--repeat N`. Run `bigmont` with no
-arguments for the full usage. The tuning cache lives at `$BIGMONT_CACHE`, else `%LOCALAPPDATA%\bigmont\tune.cache`
-(Windows) or `$XDG_CACHE_HOME/bigmont/tune.cache` / `~/.cache/bigmont/tune.cache`.
+auto|13|32`, `--retune`, `--cache PATH | --no-cache`, `--verify-rate N`, `--gec`, `--repeat N`. Run `megamath` with no
+arguments for the full usage. The tuning cache lives at `$MEGAMATH_CACHE`, else `%LOCALAPPDATA%\megamath\tune.cache`
+(Windows) or `$XDG_CACHE_HOME/megamath/tune.cache` / `~/.cache/megamath/tune.cache`.
 
 ## Error checking (Gerbicz)
 
@@ -158,7 +162,7 @@ browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx
 |---|---|
 | `tests/support` | ground truth for the tests: exact big-integer references and random generators (dev-only) |
 | `megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, adapter and device handling, the autotuner (`tune`) and self-test (`validate`), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
-| `shells/cli` | the `bigmont` driver: file formats, the tuning-cache file, the engine that buckets and cross-checks |
+| `shells/cli` | the `megamath` driver: file formats, the tuning-cache file, the engine that buckets and cross-checks |
 | `tests/browser` | the browser harness: test pages, a server that generates the kernels they run, and the wasm entry points |
 | `docs/` | design document and measurements (`docs/results/`) |
 
@@ -168,8 +172,8 @@ browser's `subgroups` feature is only exposed by wgpu's WebGPU backend since gfx
 cargo test --release --workspace --no-fail-fast -- --test-threads=1
 ```
 
-The GPU tests are strict: a missing adapter or capability fails the test. `BIGMONT_ALLOW_SKIP=1` turns that into a
-loud skip. `BIGMONT_ADAPTER=SUBSTR` and `BIGMONT_BACKEND=Vulkan|Dx12|...` pick the device. Run the suite in a single
+The GPU tests are strict: a missing adapter or capability fails the test. `MEGAMATH_ALLOW_SKIP=1` turns that into a
+loud skip. `MEGAMATH_ADAPTER=SUBSTR` and `MEGAMATH_BACKEND=Vulkan|Dx12|...` pick the device. Run the suite in a single
 process with `--test-threads=1`.
 
 ## Known gaps
@@ -183,7 +187,7 @@ The first use is prime-gap searching. The cooperative kernel design is shaped af
 [CGBN](https://github.com/NVlabs/CGBN) library; this repository contains none of its source files. The kernels are
 generated WGSL; the tests compare them with independent big-integer references.
 
-The `bigmont` driver follows the contract of [Beacon](https://github.com/djuk8/beacon)'s `g1_fermat_v3` CUDA driver
+The `megamath` driver follows the contract of [Beacon](https://github.com/djuk8/beacon)'s `g1_fermat_v3` CUDA driver
 (the exit codes, the verdict byte for a Gerbicz alarm, the early-exit flags), and Beacon's
 implementation is the baseline we compare correctness and throughput against. Thanks to its author, djuk8, for
 publishing it.

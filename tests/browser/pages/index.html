@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>bigmont WebGPU conformance and speed test</title>
+<title>megamath WebGPU conformance and speed test</title>
 <style>
   body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; max-width: 980px; }
   pre { background: #f4f4f4; padding: 10px; overflow: auto; white-space: pre-wrap; }
@@ -10,7 +10,7 @@
 </style>
 </head>
 <body>
-<h3>bigmont WebGPU test</h3>
+<h3>megamath WebGPU test</h3>
 <p>Compiles a generated WGSL kernel in this browser's own WebGPU implementation, checks results against a BigInt oracle, and times it. Query: <code>?k=unrolled_tpi8_wg64</code> (also <code>unrolled_tpi16_wg64</code>, <code>unrolled_tpi32_wg64</code>, <code>rolled_tpi8_wg64</code>); add <code>&amp;noenable=1</code> to omit the <code>enable subgroups;</code> line.</p>
 <pre id="out">starting...</pre>
 <script>

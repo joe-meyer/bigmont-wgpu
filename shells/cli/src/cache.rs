@@ -74,8 +74,8 @@ pub fn write_cache(path: &Path, key: &str, value: &str) {
 /// The environment values that decide where the tuning cache lives (injectable for tests).
 #[derive(Clone, Debug, Default)]
 pub struct CacheEnv {
-    /// `BIGMONT_CACHE`: the cache file itself.
-    pub bigmont_cache: Option<PathBuf>,
+    /// `MEGAMATH_CACHE`: the cache file itself.
+    pub megamath_cache: Option<PathBuf>,
     /// `LOCALAPPDATA` (Windows).
     pub local_app_data: Option<PathBuf>,
     /// `XDG_CACHE_HOME`.
@@ -89,7 +89,7 @@ impl CacheEnv {
     pub fn from_process() -> CacheEnv {
         let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
         CacheEnv {
-            bigmont_cache: var("BIGMONT_CACHE"),
+            megamath_cache: var("MEGAMATH_CACHE"),
             local_app_data: var("LOCALAPPDATA"),
             xdg_cache_home: var("XDG_CACHE_HOME"),
             home: var("HOME"),
@@ -98,12 +98,12 @@ impl CacheEnv {
 }
 
 /// The per-user default cache file, or `None` when no cache directory can be determined (the
-/// engine then runs without a cache). `BIGMONT_CACHE` wins; otherwise Windows uses
-/// `%LOCALAPPDATA%\bigmont\tune.cache` and other systems `$XDG_CACHE_HOME/bigmont/tune.cache` or
-/// `$HOME/.cache/bigmont/tune.cache`. Empty variables count as unset.
+/// engine then runs without a cache). `MEGAMATH_CACHE` wins; otherwise Windows uses
+/// `%LOCALAPPDATA%\megamath\tune.cache` and other systems `$XDG_CACHE_HOME/megamath/tune.cache` or
+/// `$HOME/.cache/megamath/tune.cache`. Empty variables count as unset.
 pub fn default_cache_path(env: &CacheEnv, windows: bool) -> Option<PathBuf> {
     let set = |p: &Option<PathBuf>| p.clone().filter(|p| !p.as_os_str().is_empty());
-    if let Some(p) = set(&env.bigmont_cache) {
+    if let Some(p) = set(&env.megamath_cache) {
         return Some(p);
     }
     let dir = if windows {
@@ -111,7 +111,7 @@ pub fn default_cache_path(env: &CacheEnv, windows: bool) -> Option<PathBuf> {
     } else {
         set(&env.xdg_cache_home).or_else(|| set(&env.home).map(|h| h.join(".cache")))?
     };
-    Some(dir.join("bigmont").join("tune.cache"))
+    Some(dir.join("megamath").join("tune.cache"))
 }
 
 /// The cache file to use: none with `--no-cache`, else `--cache PATH`, else the default.

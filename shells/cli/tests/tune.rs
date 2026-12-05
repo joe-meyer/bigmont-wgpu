@@ -1,4 +1,3 @@
-use bigmont_cli::cache::{self as file_cache, FileCache};
 use megamath::executor::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Packing, Squaring, Variant};
 use megamath::observe::Silent;
@@ -8,6 +7,7 @@ use megamath::tune::{
     SchemeChoice::{self, Auto, Only},
 };
 use megamath::validate;
+use megamath_cli::cache::{self as file_cache, FileCache};
 use std::path::{Path, PathBuf};
 
 mod common;
@@ -37,7 +37,7 @@ fn self_test(gpu: &Gpu, cfg: KernelConfig, bits: u32) -> Result<(), String> {
 }
 
 /// Strict-test skip decision: when `ok` is false the test must be skipped, which is only allowed
-/// with BIGMONT_ALLOW_SKIP=1 (otherwise the test fails). Returns true when the caller should return.
+/// with MEGAMATH_ALLOW_SKIP=1 (otherwise the test fails). Returns true when the caller should return.
 fn skip_unless(ok: bool, why: &str) -> bool {
     if ok {
         return false;
@@ -47,7 +47,7 @@ fn skip_unless(ok: bool, why: &str) -> bool {
 }
 
 fn gpu() -> Option<Gpu> {
-    match bigmont_cli::env::open_gpu() {
+    match megamath_cli::env::open_gpu() {
         Ok(g) => Some(g),
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));
@@ -57,7 +57,7 @@ fn gpu() -> Option<Gpu> {
 }
 
 fn temp_cache(tag: &str) -> (PathBuf, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("bigmont-tune-test-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("megamath-tune-test-{tag}-{}", std::process::id()));
     let cache = dir.join("tune.cache");
     (dir, cache)
 }
@@ -205,14 +205,14 @@ fn a_cache_entry_naming_a_non_candidate_falls_back_to_a_retune() {
 use std::path::PathBuf as P;
 
 fn env(
-    bigmont: Option<&str>,
+    megamath: Option<&str>,
     local: Option<&str>,
     xdg: Option<&str>,
     home: Option<&str>,
 ) -> file_cache::CacheEnv {
     let p = |s: Option<&str>| s.map(P::from);
     file_cache::CacheEnv {
-        bigmont_cache: p(bigmont),
+        megamath_cache: p(megamath),
         local_app_data: p(local),
         xdg_cache_home: p(xdg),
         home: p(home),
@@ -231,7 +231,7 @@ fn default_cache_path_on_windows_is_under_localappdata() {
         file_cache::default_cache_path(&e, true),
         Some(
             P::from(r"C:\Users\j\AppData\Local")
-                .join("bigmont")
+                .join("megamath")
                 .join("tune.cache")
         )
     );
@@ -247,7 +247,7 @@ fn default_cache_path_elsewhere_prefers_xdg_then_home() {
     let e = env(None, None, Some("/xdg"), Some("/home/j"));
     assert_eq!(
         file_cache::default_cache_path(&e, false),
-        Some(P::from("/xdg").join("bigmont").join("tune.cache"))
+        Some(P::from("/xdg").join("megamath").join("tune.cache"))
     );
     let e = env(None, None, None, Some("/home/j"));
     assert_eq!(
@@ -255,7 +255,7 @@ fn default_cache_path_elsewhere_prefers_xdg_then_home() {
         Some(
             P::from("/home/j")
                 .join(".cache")
-                .join("bigmont")
+                .join("megamath")
                 .join("tune.cache")
         )
     );
@@ -265,7 +265,7 @@ fn default_cache_path_elsewhere_prefers_xdg_then_home() {
         Some(
             P::from("/home/j")
                 .join(".cache")
-                .join("bigmont")
+                .join("megamath")
                 .join("tune.cache")
         ),
         "empty XDG_CACHE_HOME counts as unset"
@@ -282,7 +282,7 @@ fn default_cache_path_elsewhere_prefers_xdg_then_home() {
 }
 
 #[test]
-fn bigmont_cache_overrides_the_default_on_every_platform() {
+fn megamath_cache_overrides_the_default_on_every_platform() {
     for windows in [true, false] {
         let e = env(
             Some("/custom/tune.cache"),
@@ -311,7 +311,7 @@ fn resolve_cache_applies_the_flags_over_the_default() {
     assert_eq!(
         file_cache::resolve_cache(Some(P::from("/flag")), false, &e, false),
         Some(P::from("/flag")),
-        "--cache beats BIGMONT_CACHE"
+        "--cache beats MEGAMATH_CACHE"
     );
     assert_eq!(
         file_cache::resolve_cache(None, false, &e, false),
@@ -326,7 +326,8 @@ fn resolve_cache_applies_the_flags_over_the_default() {
 
 #[test]
 fn write_cache_is_atomic_creates_parents_and_replaces_its_own_key() {
-    let dir = std::env::temp_dir().join(format!("bigmont-write-cache-test-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("megamath-write-cache-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let cache = dir.join("a").join("b").join("tune.cache"); // parents do not exist
     file_cache::write_cache(&cache, "k1", "v1");
@@ -572,7 +573,7 @@ fn a_forced_scheme_has_its_own_cache_key_and_never_touches_the_auto_entry() {
         f32
     );
 
-    let dir = std::env::temp_dir().join(format!("bigmont-key-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("megamath-key-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let cache = dir.join("tune.cache");
     file_cache::write_cache(&cache, &legacy, "unrolled 8 64|9");
@@ -1059,9 +1060,9 @@ fn the_fastest_candidate_that_passes_the_self_test_wins_and_only_it_and_faster_o
 #[test]
 fn a_file_cache_serves_the_first_line_of_its_key_and_round_trips_a_store() {
     // Pure, no GPU.
-    use bigmont_cli::cache::FileCache;
     use megamath::tune::Cache;
-    let dir = std::env::temp_dir().join(format!("bigmont-file-cache-test-{}", std::process::id()));
+    use megamath_cli::cache::FileCache;
+    let dir = std::env::temp_dir().join(format!("megamath-file-cache-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let path = dir.join("tune.cache");
     let c = FileCache::new(&path);

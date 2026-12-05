@@ -1,6 +1,6 @@
 //! Serves the browser pages on localhost, generating the kernels they ask for.
 //!
-//!   cargo run --release -p bigmont-wasm --bin serve -- [--port N] [--pages DIR]
+//!   cargo run --release -p megamath-wasm --bin serve -- [--port N] [--pages DIR]
 //!
 //! The default port is 8765 and the default folder is `pages/` of this crate. Open
 //! `http://localhost:PORT/rust.html` and the other pages as `README.md` describes. Only localhost can
@@ -36,7 +36,7 @@ fn main() -> std::process::ExitCode {
     for stream in listener.incoming().flatten() {
         let pages = pages.clone();
         std::thread::spawn(move || {
-            if let Err(e) = bigmont_wasm::http::serve_connection(stream, &pages) {
+            if let Err(e) = megamath_wasm::http::serve_connection(stream, &pages) {
                 eprintln!("connection: {e}");
             }
         });

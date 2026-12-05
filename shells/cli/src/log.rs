@@ -30,7 +30,7 @@ pub fn line(event: &Event<'_>) -> String {
                 AlarmSource::Cpu => " tested on the CPU",
                 AlarmSource::Recheck => " re-checked on the CPU; they get verdict 2",
             };
-            format!("bigmont: {count} GEC alarms among {of} {bits}-bit candidates{context}")
+            format!("megamath: {count} GEC alarms among {of} {bits}-bit candidates{context}")
         }
         Event::Disagreement { bits, gpu, .. } => {
             let (said, says) = if *gpu == Verdict::ProbablePrime {
@@ -39,44 +39,46 @@ pub fn line(event: &Event<'_>) -> String {
                 ("composite", "PRP")
             };
             format!(
-                "bigmont: GPU/CPU disagreement: GPU said {said}, CPU says {says} ({bits}-bit candidate); using the CPU verdict"
+                "megamath: GPU/CPU disagreement: GPU said {said}, CPU says {says} ({bits}-bit candidate); using the CPU verdict"
             )
         }
         Event::DeviceFailed { bits, why } => {
-            format!("bigmont: GPU device failure on the {bits}-bit bucket: {why}")
+            format!("megamath: GPU device failure on the {bits}-bit bucket: {why}")
         }
-        Event::ReopenFailed { error } => format!("bigmont: cannot re-open the GPU device: {error}"),
+        Event::ReopenFailed { error } => {
+            format!("megamath: cannot re-open the GPU device: {error}")
+        }
         Event::ReopenedUnusable { error } => {
-            format!("bigmont: the re-opened GPU device is unusable: {error}")
+            format!("megamath: the re-opened GPU device is unusable: {error}")
         }
         Event::DifferentAdapter { adapter } => {
-            format!("bigmont: the re-opened GPU is a different adapter ({adapter}); tuning again")
+            format!("megamath: the re-opened GPU is a different adapter ({adapter}); tuning again")
         }
         Event::Reopened { adapter, bits } => {
-            format!("bigmont: GPU device re-opened ({adapter}); re-running the {bits}-bit bucket")
+            format!("megamath: GPU device re-opened ({adapter}); re-running the {bits}-bit bucket")
         }
         Event::CpuOnly { reason } => {
-            format!("bigmont: {reason}; using the CPU for the rest of this process")
+            format!("megamath: {reason}; using the CPU for the rest of this process")
         }
-        Event::Unavailable { reason } => format!("bigmont: {reason}"),
+        Event::Unavailable { reason } => format!("megamath: {reason}"),
         Event::RetargetFailed { test_bits, error } => {
             format!(
-                "bigmont: a retargeted kernel failed its self-test at {test_bits} bits: {error}"
+                "megamath: a retargeted kernel failed its self-test at {test_bits} bits: {error}"
             )
         }
         Event::GpuUnusable { bits, error } => {
-            format!("bigmont: GPU unusable for {bits}-bit candidates, using the CPU: {error}")
+            format!("megamath: GPU unusable for {bits}-bit candidates, using the CPU: {error}")
         }
         Event::GpuBucketFailed {
             bits,
             candidates,
             error,
         } => format!(
-            "bigmont: GPU error on a {bits}-bit bucket of {candidates} candidates, using the CPU: {error}"
+            "megamath: GPU error on a {bits}-bit bucket of {candidates} candidates, using the CPU: {error}"
         ),
         #[cfg(feature = "fault-injection")]
-        Event::Injected { what } => format!("bigmont: test hook: {what}"),
-        other => format!("bigmont: {other:?}"),
+        Event::Injected { what } => format!("megamath: test hook: {what}"),
+        other => format!("megamath: {other:?}"),
     }
 }
 
@@ -102,15 +104,15 @@ mod tests {
         };
         assert_eq!(
             alarms(2, 4, 12, AlarmSource::Cpu),
-            "bigmont: 2 GEC alarms among 4 12-bit candidates tested on the CPU"
+            "megamath: 2 GEC alarms among 4 12-bit candidates tested on the CPU"
         );
         assert_eq!(
             alarms(1, 1, 9, AlarmSource::Gpu),
-            "bigmont: 1 GEC alarms among 1 9-bit candidates"
+            "megamath: 1 GEC alarms among 1 9-bit candidates"
         );
         assert_eq!(
             alarms(3, 7, 20, AlarmSource::Recheck),
-            "bigmont: 3 GEC alarms among 7 20-bit candidates re-checked on the CPU; they get verdict 2"
+            "megamath: 3 GEC alarms among 7 20-bit candidates re-checked on the CPU; they get verdict 2"
         );
     }
 
@@ -119,11 +121,11 @@ mod tests {
         let disagree = |gpu, cpu| line(&Event::Disagreement { bits: 33, gpu, cpu });
         assert_eq!(
             disagree(Verdict::ProbablePrime, Verdict::Composite),
-            "bigmont: GPU/CPU disagreement: GPU said PRP, CPU says composite (33-bit candidate); using the CPU verdict"
+            "megamath: GPU/CPU disagreement: GPU said PRP, CPU says composite (33-bit candidate); using the CPU verdict"
         );
         assert_eq!(
             disagree(Verdict::Composite, Verdict::ProbablePrime),
-            "bigmont: GPU/CPU disagreement: GPU said composite, CPU says PRP (33-bit candidate); using the CPU verdict"
+            "megamath: GPU/CPU disagreement: GPU said composite, CPU says PRP (33-bit candidate); using the CPU verdict"
         );
     }
 
@@ -134,25 +136,25 @@ mod tests {
                 bits: 64,
                 why: "device lost"
             }),
-            "bigmont: GPU device failure on the 64-bit bucket: device lost"
+            "megamath: GPU device failure on the 64-bit bucket: device lost"
         );
         assert_eq!(
             line(&Event::Reopened {
                 adapter: "A [Vulkan]",
                 bits: 64
             }),
-            "bigmont: GPU device re-opened (A [Vulkan]); re-running the 64-bit bucket"
+            "megamath: GPU device re-opened (A [Vulkan]); re-running the 64-bit bucket"
         );
         assert_eq!(
             line(&Event::CpuOnly { reason: "why" }),
-            "bigmont: why; using the CPU for the rest of this process"
+            "megamath: why; using the CPU for the rest of this process"
         );
         assert_eq!(
             line(&Event::GpuUnusable {
                 bits: 8,
                 error: "no"
             }),
-            "bigmont: GPU unusable for 8-bit candidates, using the CPU: no"
+            "megamath: GPU unusable for 8-bit candidates, using the CPU: no"
         );
     }
 }

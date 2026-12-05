@@ -18,7 +18,7 @@ env:
   CARGO_TERM_COLOR: always
   # Hosted runners have no GPU: turn the strict GPU tests' missing-adapter
   # failures into skips. The real GPU verification happens before tagging.
-  BIGMONT_ALLOW_SKIP: "1"
+  MEGAMATH_ALLOW_SKIP: "1"
 
 jobs:
   verify:
@@ -76,15 +76,15 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p bigmont-cli --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p megamath-cli --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |
           set -euo pipefail
-          name="bigmont-wgpu-${{ needs.verify.outputs.version }}-${{ matrix.target }}"
+          name="megamath-${{ needs.verify.outputs.version }}-${{ matrix.target }}"
           exe=""; [[ "${{ matrix.target }}" == *windows* ]] && exe=".exe"
           mkdir -p "dist/$name"
-          cp "target/${{ matrix.target }}/release/bigmont${exe}" "dist/$name/"
+          cp "target/${{ matrix.target }}/release/megamath${exe}" "dist/$name/"
           cp LICENSE* README* CHANGELOG.md "dist/$name/" 2>/dev/null || true
           cd dist
           if [[ -n "$exe" ]]; then 7z a "$name.zip" "$name" >/dev/null

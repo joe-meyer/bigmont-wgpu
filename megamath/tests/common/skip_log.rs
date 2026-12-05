@@ -1,17 +1,17 @@
-//! Records a skipped GPU test in the file named by `BIGMONT_SKIP_LOG`, if set.
+//! Records a skipped GPU test in the file named by `MEGAMATH_SKIP_LOG`, if set.
 //!
 //! The one copy of this code: `megamath`'s `tests/common/mod.rs` declares it as a module and
-//! `bigmont-cli`'s `tests/common/mod.rs` includes this same file with `#[path]`. CI summarises the
+//! `megamath-cli`'s `tests/common/mod.rs` includes this same file with `#[path]`. CI summarises the
 //! file (`.github/scripts/skip_summary.py`) so reduced GPU coverage is visible instead of reading
 //! as a pass. The log is only ever appended to, so delete it before a local run that you want to
 //! count.
 
-/// Appends a tab-separated `binary`, `test`, `reason` line to the file `BIGMONT_SKIP_LOG` names.
+/// Appends a tab-separated `binary`, `test`, `reason` line to the file `MEGAMATH_SKIP_LOG` names.
 /// Does nothing when the variable is unset, and ignores write errors: a bad log path must not
 /// fail a test.
 pub fn log_skip(why: &str) {
     use std::io::Write;
-    let Some(path) = std::env::var_os("BIGMONT_SKIP_LOG") else {
+    let Some(path) = std::env::var_os("MEGAMATH_SKIP_LOG") else {
         return;
     };
     let exe = std::env::current_exe().ok();

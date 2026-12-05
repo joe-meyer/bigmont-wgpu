@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 pub mod faults;
-// Shared with bigmont-cli's tests, which include this same file.
+// Shared with megamath-cli's tests, which include this same file.
 mod gpu_env;
 mod skip_log;
 #[allow(unused_imports)]
@@ -12,16 +12,16 @@ use megamath::kernel::KernelConfig;
 use skip_log::log_skip;
 
 /// Strict by default: a missing adapter or an unsupported configuration fails the test, so a skip
-/// cannot masquerade as a pass. `BIGMONT_ALLOW_SKIP=1` turns those cases into loud skips.
-/// `BIGMONT_REQUIRE_GPU=1` is accepted for compatibility (if both are set, strict wins).
+/// cannot masquerade as a pass. `MEGAMATH_ALLOW_SKIP=1` turns those cases into loud skips.
+/// `MEGAMATH_REQUIRE_GPU=1` is accepted for compatibility (if both are set, strict wins).
 pub fn skips_allowed() -> bool {
     let is_one = |name: &str| std::env::var(name).is_ok_and(|v| v == "1");
-    is_one("BIGMONT_ALLOW_SKIP") && !is_one("BIGMONT_REQUIRE_GPU")
+    is_one("MEGAMATH_ALLOW_SKIP") && !is_one("MEGAMATH_REQUIRE_GPU")
 }
 
 pub fn skip(msg: String) {
     if !skips_allowed() {
-        panic!("{msg} (set BIGMONT_ALLOW_SKIP=1 to allow skips)");
+        panic!("{msg} (set MEGAMATH_ALLOW_SKIP=1 to allow skips)");
     }
     eprintln!("SKIP {msg}");
     log_skip(&msg);

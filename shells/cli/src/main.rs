@@ -1,10 +1,10 @@
-//! `bigmont`: tests candidate files (MEGAMATH batches) and writes verdict files (MEGAMATH results, codebook
+//! `megamath`: tests candidate files (MEGAMATH batches) and writes verdict files (MEGAMATH results, codebook
 //! `primality/v1`, linked to the candidates by their hash).
 //!
-//!   bigmont CAND VERDICT [engine flags] [--gec]
-//!   bigmont CAND|LIST VERDICT --ee SIZES [--bins] [--chunk N] [--growth F] [engine flags]
-//!   bigmont canary CAND EXPECTED [engine flags]
-//!   bigmont tune [--bits N] [--limbs auto|13|32] [--adapter S] [--vk-backend S] [--device N] [--cache PATH | --no-cache]
+//!   megamath CAND VERDICT [engine flags] [--gec]
+//!   megamath CAND|LIST VERDICT --ee SIZES [--bins] [--chunk N] [--growth F] [engine flags]
+//!   megamath canary CAND EXPECTED [engine flags]
+//!   megamath tune [--bits N] [--limbs auto|13|32] [--adapter S] [--vk-backend S] [--device N] [--cache PATH | --no-cache]
 //!
 //! Early exit (`--ee SIZES`): the candidates are grouped into "k"s by a `G2S1` sizes file and tested in
 //! waves; a k that yields a probable prime is retired and its remaining candidates are skipped (their
@@ -21,19 +21,19 @@
 //! scheme keeps its own tuning-cache entries. Cache entries written before the limb schemes existed
 //! (13-bit only) are not reused: the first run re-measures and writes the new entries.
 //!
-//! Tuning cache: `--cache PATH`, else `$BIGMONT_CACHE`, else a per-user file (`%LOCALAPPDATA%\bigmont\tune.cache`
-//! on Windows, `$XDG_CACHE_HOME/bigmont/tune.cache` or `~/.cache/bigmont/tune.cache` elsewhere); `--no-cache`
+//! Tuning cache: `--cache PATH`, else `$MEGAMATH_CACHE`, else a per-user file (`%LOCALAPPDATA%\megamath\tune.cache`
+//! on Windows, `$XDG_CACHE_HOME/megamath/tune.cache` or `~/.cache/megamath/tune.cache` elsewhere); `--no-cache`
 //! tunes every run and writes nothing. With no usable cache location the engine runs without a cache.
 
-use bigmont_cli::cache::{self as file_cache, FileCache};
-use bigmont_cli::canary;
-use bigmont_cli::early_exit::{run_waves, schedule};
-use bigmont_cli::engine::{Backend, Engine, EngineReport, Options};
-use bigmont_cli::formats;
 use megamath::executor::gpu::Gpu;
 use megamath::kernel::{KernelConfig, Packing, Squaring};
 use megamath::tune;
 use megamath::validate;
+use megamath_cli::cache::{self as file_cache, FileCache};
+use megamath_cli::canary;
+use megamath_cli::early_exit::{run_waves, schedule};
+use megamath_cli::engine::{Backend, Engine, EngineReport, Options};
+use megamath_cli::formats;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -42,12 +42,12 @@ use std::time::Instant;
 /// Candidates per engine call: large enough to fill GPU dispatches, small enough for progress output.
 const CHUNK: usize = 1 << 15;
 
-const USAGE: &str = "usage: bigmont CAND VERDICT [--backend auto|gpu|cpu] [--adapter SUBSTR] [--vk-backend SUBSTR] [--device N]
+const USAGE: &str = "usage: megamath CAND VERDICT [--backend auto|gpu|cpu] [--adapter SUBSTR] [--vk-backend SUBSTR] [--device N]
                     [--limbs auto|13|32] [--retune] [--cache PATH | --no-cache] [--verify-rate N] [--repeat N] [--lock FILE]
                     [--gec]
                     [--ee SIZES [--bins] [--chunk N] [--growth F]]
-       bigmont canary CAND EXPECTED [same engine flags]
-       bigmont tune [--bits N] [--limbs auto|13|32] [--adapter SUBSTR] [--vk-backend SUBSTR] [--device N] [--cache PATH | --no-cache]
+       megamath canary CAND EXPECTED [same engine flags]
+       megamath tune [--bits N] [--limbs auto|13|32] [--adapter SUBSTR] [--vk-backend SUBSTR] [--device N] [--cache PATH | --no-cache]
 error check: --gec runs every Fermat test with the Gerbicz error check (off by default), on the GPU and on the CPU
               (--backend cpu, buckets below the GPU threshold, after a GPU error, and the CPU re-checks): a candidate
               whose computation fails the check gets verdict byte 2 (neither composite nor probable prime; retest
@@ -61,13 +61,13 @@ early exit:  --ee SIZES (a G2S1 file) tests the candidates in waves and skips th
               --chunk positions per k (default 6), each later wave --growth times more (default 1.15; 1.0 = constant;
               a --chunk of 0 or less steps one position at a time whatever the growth).
 lock:        --lock FILE takes an exclusive lock (created if missing) before any GPU work and holds it until the last
-              wave (early-exit mode) or the end of the engine run; other bigmont processes using FILE wait their turn.
+              wave (early-exit mode) or the end of the engine run; other megamath processes using FILE wait their turn.
               The gpu-phase time of the g1_fermat[EE] line includes engine setup and any first-run tuning.
               Input and usage errors exit with status 2; a failure while testing (the engine gave up) exits with 3.
 limb scheme: --limbs auto (default) measures every scheme the adapter can run and uses the fastest; 13 or 32 forces one
               (tuning caches from before the limb schemes are re-measured once)
-tuning cache: --cache PATH, else $BIGMONT_CACHE, else a per-user file (%LOCALAPPDATA%\\bigmont\\tune.cache on Windows,
-              $XDG_CACHE_HOME/bigmont/tune.cache or ~/.cache/bigmont/tune.cache elsewhere); --no-cache disables it";
+tuning cache: --cache PATH, else $MEGAMATH_CACHE, else a per-user file (%LOCALAPPDATA%\\megamath\\tune.cache on Windows,
+              $XDG_CACHE_HOME/megamath/tune.cache or ~/.cache/megamath/tune.cache elsewhere); --no-cache disables it";
 
 /// Beacon flags this driver does not implement yet.
 const UNSUPPORTED: [&str; 1] = ["--inject"];
@@ -94,7 +94,7 @@ struct Args {
 }
 
 fn usage_err(msg: impl std::fmt::Display) -> String {
-    format!("bigmont: {msg}\n{USAGE}")
+    format!("megamath: {msg}\n{USAGE}")
 }
 
 fn parse<T: std::str::FromStr>(flag: &str, v: &str) -> Result<T, String> {
@@ -106,8 +106,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut a = Args {
         positional: Vec::new(),
         opts: Options {
-            selector: bigmont_cli::env::selector_from_env(),
-            poll_timeout: bigmont_cli::env::poll_timeout_from_env(),
+            selector: megamath_cli::env::selector_from_env(),
+            poll_timeout: megamath_cli::env::poll_timeout_from_env(),
             ..Options::default()
         },
         bits: 2029,
@@ -135,7 +135,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             ));
         }
         if UNSUPPORTED.contains(&flag) {
-            return Err(format!("bigmont: {flag} is not supported yet"));
+            return Err(format!("megamath: {flag} is not supported yet"));
         }
         if flag == "--gec" {
             if inline.is_some() {
@@ -218,7 +218,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                     )));
                 }
             }
-            _ => eprintln!("bigmont: note: {flag} is accepted and ignored"), // --repeat
+            _ => eprintln!("megamath: note: {flag} is accepted and ignored"), // --repeat
         }
     }
     if a.no_cache && a.cache_flag.is_some() {
@@ -268,7 +268,7 @@ impl RunError {
         let status = self.status();
         match self {
             RunError::Config(m) => eprintln!("{m}"),
-            RunError::Failed(m) => eprintln!("bigmont: run failed: {m}"),
+            RunError::Failed(m) => eprintln!("megamath: run failed: {m}"),
         }
         ExitCode::from(status)
     }
@@ -277,7 +277,7 @@ impl RunError {
 /// Runs the engine over `numbers` in chunks and prints the summary.
 fn run_engine(opts: Options, numbers: &[num_bigint::BigUint]) -> Result<RunOutput, RunError> {
     let mut engine = Engine::open(opts);
-    eprintln!("bigmont: {}", engine.describe());
+    eprintln!("megamath: {}", engine.describe());
     // An empty input never reaches `verdicts`, so a demanded-but-missing GPU is reported here.
     engine.require_backend().map_err(RunError::Config)?;
     let t = Instant::now();
@@ -285,7 +285,7 @@ fn run_engine(opts: Options, numbers: &[num_bigint::BigUint]) -> Result<RunOutpu
     for chunk in numbers.chunks(CHUNK) {
         verdicts.extend(engine.verdicts(chunk).map_err(RunError::Failed)?);
         if numbers.len() > CHUNK {
-            eprintln!("bigmont: {}/{} candidates", verdicts.len(), numbers.len());
+            eprintln!("megamath: {}/{} candidates", verdicts.len(), numbers.len());
         }
     }
     let secs = t.elapsed().as_secs_f64();
@@ -304,7 +304,7 @@ fn print_engine_summary(engine: &Engine, secs: f64, prps: u64) -> EngineReport {
     let tests = r.gpu_tests + r.cpu_tests;
     let work_secs = (secs - r.tune_secs).max(1e-9);
     eprintln!(
-        "bigmont: {} | tests {tests} (gpu {}, cpu {}) | {secs:.2} s ({:.2} s tuning) | {:.1} tests/s excluding tuning | PRP {prps} | disagreements: prp {}, composite {} | rechecks {} | GEC alarms {} | gpu errors {} | device losses {} (recovered {}, poll timeouts {})",
+        "megamath: {} | tests {tests} (gpu {}, cpu {}) | {secs:.2} s ({:.2} s tuning) | {:.1} tests/s excluding tuning | PRP {prps} | disagreements: prp {}, composite {} | rechecks {} | GEC alarms {} | gpu errors {} | device losses {} (recovered {}, poll timeouts {})",
         engine.describe(),
         r.gpu_tests,
         r.cpu_tests,
@@ -336,16 +336,16 @@ fn take_lock(path: Option<&Path>) -> Result<(Option<File>, f64), String> {
         .create(true)
         .truncate(false)
         .open(path)
-        .map_err(|e| format!("bigmont: cannot open lock file {}: {e}", path.display()))?;
+        .map_err(|e| format!("megamath: cannot open lock file {}: {e}", path.display()))?;
     match file.try_lock() {
         Ok(()) => {}
         Err(TryLockError::WouldBlock) => {
-            eprintln!("bigmont: waiting for the lock on {}", path.display());
+            eprintln!("megamath: waiting for the lock on {}", path.display());
             file.lock()
-                .map_err(|e| format!("bigmont: cannot lock {}: {e}", path.display()))?;
+                .map_err(|e| format!("megamath: cannot lock {}: {e}", path.display()))?;
         }
         Err(TryLockError::Error(e)) => {
-            return Err(format!("bigmont: cannot lock {}: {e}", path.display()));
+            return Err(format!("megamath: cannot lock {}: {e}", path.display()));
         }
     }
     Ok((Some(file), t.elapsed().as_secs_f64()))
@@ -413,7 +413,7 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
     let s_max = sizes.iter().copied().max().unwrap_or(0);
     if schedule_too_long(a.chunk, a.growth, s_max, MAX_BOUNDARIES) {
         return Err(format!(
-            "bigmont: the largest k has {s_max} candidates, which would take more than {MAX_BOUNDARIES} waves with --chunk {} --growth {}; raise --chunk or --growth",
+            "megamath: the largest k has {s_max} candidates, which would take more than {MAX_BOUNDARIES} waves with --chunk {} --growth {}; raise --chunk or --growth",
             a.chunk, a.growth
         ));
     }
@@ -421,7 +421,7 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
     let sum: u64 = sizes.iter().map(|&s| u64::from(s)).sum();
     if sum != file.numbers.len() as u64 {
         return Err(format!(
-            "bigmont: sizes sum {sum} != count {}",
+            "megamath: sizes sum {sum} != count {}",
             file.numbers.len()
         ));
     }
@@ -430,7 +430,7 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
     let (lock, lock_wait) = take_lock(a.lock.as_deref())?;
     let t = Instant::now();
     let mut engine = Engine::open(a.opts);
-    eprintln!("bigmont: {}", engine.describe());
+    eprintln!("megamath: {}", engine.describe());
     // No candidates (or all ks empty) means `run_waves` never calls the engine; still honour `--backend gpu`.
     if let Err(m) = engine.require_backend() {
         return Ok(RunError::Config(m).report());
@@ -474,7 +474,7 @@ fn cmd_early_exit(a: Args, sizes_path: &Path) -> Result<ExitCode, String> {
 fn reject_ee_flags(a: &Args, sub: &str) -> Result<(), String> {
     if a.ee.is_some() || a.bins {
         return Err(usage_err(format!(
-            "--ee and --bins are not valid for `bigmont {sub}`"
+            "--ee and --bins are not valid for `megamath {sub}`"
         )));
     }
     Ok(())
@@ -489,12 +489,12 @@ fn cmd_canary(a: Args) -> Result<ExitCode, String> {
     let expected_file = formats::read_verdicts(expected.as_ref())?;
     if expected_file.batch_hash != file.hash {
         return Err(format!(
-            "bigmont: {expected} answers other candidates than {cand}: its batch hash does not match"
+            "megamath: {expected} answers other candidates than {cand}: its batch hash does not match"
         ));
     }
     let want = expected_file.codes;
     if let Some(msg) = canary::length_failure(file.numbers.len(), want.len()) {
-        eprintln!("bigmont: canary FAILED: {msg}");
+        eprintln!("megamath: canary FAILED: {msg}");
         return Ok(ExitCode::from(1));
     }
     let (lock, _) = take_lock(a.lock.as_deref())?;
@@ -506,13 +506,13 @@ fn cmd_canary(a: Args) -> Result<ExitCode, String> {
     let failed = canary::failures(&run.verdicts, &want, &run.report, run.gpu_active);
     if failed.is_empty() {
         eprintln!(
-            "bigmont: canary ok: all {} verdicts match",
+            "megamath: canary ok: all {} verdicts match",
             run.verdicts.len()
         );
         Ok(ExitCode::SUCCESS)
     } else {
         for f in &failed {
-            eprintln!("bigmont: canary FAILED: {f}");
+            eprintln!("megamath: canary FAILED: {f}");
         }
         Ok(ExitCode::from(1))
     }
@@ -532,7 +532,7 @@ fn cmd_tune(a: Args) -> Result<ExitCode, String> {
         return Err(usage_err("tune takes no positional arguments"));
     }
     let (_lock, _) = take_lock(a.lock.as_deref())?; // held until the tuning run ends
-    let gpu = Gpu::open(&a.opts.selector).map_err(|e| format!("bigmont: no GPU: {e}"))?;
+    let gpu = Gpu::open(&a.opts.selector).map_err(|e| format!("megamath: no GPU: {e}"))?;
     println!("adapter: {}", gpu.describe());
     // Tuning is per limb class: test and time at the class's representative length.
     let (class, bits) = (
@@ -543,14 +543,14 @@ fn cmd_tune(a: Args) -> Result<ExitCode, String> {
     let cands = tune::candidates(&gpu, bits, choice);
     if cands.is_empty() {
         return Err(format!(
-            "bigmont: no kernel configuration fits {} for {} bits with --limbs {}",
+            "megamath: no kernel configuration fits {} for {} bits with --limbs {}",
             gpu.describe(),
             a.bits,
             choice_name(choice)
         ));
     }
     // One reference set for every row's self-test (bits is a class representative, at least 48).
-    let answers = validate::KnownAnswers::for_bits(bits).map_err(|e| format!("bigmont: {e}"))?;
+    let answers = validate::KnownAnswers::for_bits(bits).map_err(|e| format!("megamath: {e}"))?;
     println!(
         "{} bits: limb class {class}, tuned at {bits} bits, --limbs {}, {} candidate configurations",
         a.bits,
@@ -588,7 +588,7 @@ fn cmd_tune(a: Args) -> Result<ExitCode, String> {
                 );
                 if let Err(problem) = gpu.check_health() {
                     return Err(format!(
-                        "bigmont: the GPU failed during tuning ({problem}); nothing cached, rerun `bigmont tune`"
+                        "megamath: the GPU failed during tuning ({problem}); nothing cached, rerun `megamath tune`"
                     ));
                 }
             }
@@ -617,7 +617,7 @@ fn cmd_tune(a: Args) -> Result<ExitCode, String> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        None => Err("bigmont: no configuration passed the self-test".into()),
+        None => Err("megamath: no configuration passed the self-test".into()),
     }
 }
 

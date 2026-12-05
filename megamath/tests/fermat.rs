@@ -1,7 +1,7 @@
 //! Base-2 Fermat verdicts through the `Runner`, for every kernel shape: each limb scheme with its fused
 //! and with its symmetric squaring, and the 13-bit symmetric squaring with packed operands. Each test opens one device and runs
 //! its checks for each shape the device supports (strict: an unsupported shape fails unless
-//! BIGMONT_ALLOW_SKIP=1).
+//! MEGAMATH_ALLOW_SKIP=1).
 mod common;
 use megamath::executor::gpu::Gpu;
 use megamath::executor::gpu::runner::Runner;
@@ -67,7 +67,7 @@ fn open() -> Option<Gpu> {
 }
 
 /// Whether the device can run `shape` at `tpi` lanes (capabilities and subgroup width); a loud
-/// skip (a failure unless BIGMONT_ALLOW_SKIP=1) when it cannot.
+/// skip (a failure unless MEGAMATH_ALLOW_SKIP=1) when it cannot.
 fn supports(gpu: &Gpu, shape: Shape, tpi: u32) -> bool {
     let cfg = shape_cfg(shape, 2, tpi, 64, Variant::Unrolled);
     if !gpu.caps().satisfies(cfg.requires()) {

@@ -3,7 +3,7 @@
 //!
 //!   cargo run --release -p megamath --example spike
 //!   cargo run --release -p megamath --example spike -- --list
-//!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example spike
+//!   MEGAMATH_ADAPTER=6700 MEGAMATH_BACKEND=vulkan cargo run --release -p megamath --example spike
 //!   cargo run --release -p megamath --example spike -- --quick     (fewer configurations)
 //!   cargo run --release -p megamath --example spike -- --max-count 131072   (raise the batch cap)
 //!   cargo run --release -p megamath --example spike -- --max-squarings 64    (cap the amortisation, default 256)
@@ -15,7 +15,7 @@
 //! separated from the real throughput.
 //!
 //! The test suite (`cargo test`) is strict by default: a missing adapter or an unsupported
-//! configuration fails the test. `BIGMONT_ALLOW_SKIP=1` turns those cases into loud skips.
+//! configuration fails the test. `MEGAMATH_ALLOW_SKIP=1` turns those cases into loud skips.
 //! Run benchmarks in a single process (this example does). The exit status is nonzero if any
 //! configuration failed validation, was rejected, or failed to benchmark.
 

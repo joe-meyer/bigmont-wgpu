@@ -1,5 +1,5 @@
 [package]
-name = "bigmont-wasm"
+name = "megamath-wasm"
 description = "Browser (wasm32 + WebGPU) test harness: pages, generated kernels, the wasm entry points"
 publish = false
 version.workspace = true

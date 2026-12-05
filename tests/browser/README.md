@@ -6,7 +6,7 @@ The kernels the pages compile are **generated, not committed**: the `serve` bina
 
 Serve the pages and open one in a WebGPU browser:
 
-    cargo run --release -p bigmont-wasm --bin serve          # http://localhost:8765/, localhost only; --port N, --pages DIR
+    cargo run --release -p megamath-wasm --bin serve          # http://localhost:8765/, localhost only; --port N, --pages DIR
     # http://localhost:8765/index.html?k=unrolled_tpi8_wg64
     # several at once: ?k=unrolled_tpi4_wg64,unrolled_tpi8_wg64,rolled_tpi8_wg64
 
@@ -32,15 +32,15 @@ Build the wasm into `pages/pkg/` (ignored by git), then serve:
 
     rustup target add wasm32-unknown-unknown
     cargo install wasm-bindgen-cli --version 0.2.130 --locked     # must match the wasm-bindgen in Cargo.lock
-    cargo build -p bigmont-wasm --target wasm32-unknown-unknown --release --lib
-    wasm-bindgen --target web --out-dir tests/browser/pages/pkg target/wasm32-unknown-unknown/release/bigmont_wasm.wasm
-    cargo run --release -p bigmont-wasm --bin serve
+    cargo build -p megamath-wasm --target wasm32-unknown-unknown --release --lib
+    wasm-bindgen --target web --out-dir tests/browser/pages/pkg target/wasm32-unknown-unknown/release/megamath_wasm.wasm
+    cargo run --release -p megamath-wasm --bin serve
     # then open http://localhost:8765/rust.html?bits=255,1019,2029&tpi=8
     # add &gec=1 to run with the Gerbicz error check (every verdict must still match, no alarms)
     # &squaring=symmetric or symmetric-pairs picks the symmetric squaring kernel
 
-**wgpu is pinned to trunk for now.** Released wgpu 30.0.2 does not map the browser's `subgroups` feature to `wgpu::Features::SUBGROUP`, so a device cannot ask for it and the kernels' `enable subgroups;` is rejected (the page would report "needs subgroups, which the adapter lacks"). That is fixed upstream by [gfx-rs/wgpu#10265](https://github.com/gfx-rs/wgpu/pull/10265) (fixing [#10146](https://github.com/gfx-rs/wgpu/issues/10146)), merged to trunk on 2026-10-10 but not in 30.0.2, which is a patch release off an older branch. So `megamath` and `bigmont-cli` depend on wgpu at trunk commit `60cef2be` (see the comment in their `Cargo.toml`), and the builds above need no patch. Switch back to a crates.io version as soon as a release contains #10265. Compiling for wasm32 does not depend on it; only running on the GPU does.
+**wgpu is pinned to trunk for now.** Released wgpu 30.0.2 does not map the browser's `subgroups` feature to `wgpu::Features::SUBGROUP`, so a device cannot ask for it and the kernels' `enable subgroups;` is rejected (the page would report "needs subgroups, which the adapter lacks"). That is fixed upstream by [gfx-rs/wgpu#10265](https://github.com/gfx-rs/wgpu/pull/10265) (fixing [#10146](https://github.com/gfx-rs/wgpu/issues/10146)), merged to trunk on 2026-10-10 but not in 30.0.2, which is a patch release off an older branch. So `megamath` and `megamath-cli` depend on wgpu at trunk commit `60cef2be` (see the comment in their `Cargo.toml`), and the builds above need no patch. Switch back to a crates.io version as soon as a release contains #10265. Compiling for wasm32 does not depend on it; only running on the GPU does.
 
 ## What is tested automatically
 
-`cargo test -p bigmont-wasm` (native) checks that every kernel name the pages use generates a kernel, that the browser forms carry the prelude and the native 32-bit forms use `u64`, that bad names are refused, and that the server answers pages, generated kernels and 404s, and cannot be made to read outside `pages/`. Whether a browser accepts and runs the kernels is only checked by running the pages.
+`cargo test -p megamath-wasm` (native) checks that every kernel name the pages use generates a kernel, that the browser forms carry the prelude and the native 32-bit forms use `u64`, that bad names are refused, and that the server answers pages, generated kernels and 404s, and cannot be made to read outside `pages/`. Whether a browser accepts and runs the kernels is only checked by running the pages.

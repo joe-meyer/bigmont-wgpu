@@ -58,7 +58,7 @@ pub fn fixed_boundaries(chunk: i32, growth: f64, s_max: u32) -> Vec<u32> {
 pub enum WavePlan {
     /// Boundaries that do not depend on the answers: the first wave takes `chunk` positions of every
     /// live group, and each later wave takes `growth` times more (see [`fixed_boundaries`]). This is
-    /// what the `bigmont` driver's `--chunk` and `--growth` mean, and the default.
+    /// what the command-line driver's `--chunk` and `--growth` mean, and the default.
     Fixed {
         /// Positions per group in the first wave (at most 0 means one at a time).
         chunk: i32,

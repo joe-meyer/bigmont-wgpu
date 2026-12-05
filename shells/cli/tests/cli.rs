@@ -1,6 +1,6 @@
-//! Command-line behaviour of the real `bigmont` binary: usage errors, exit codes and the tuning cache.
+//! Command-line behaviour of the real `megamath` binary: usage errors, exit codes and the tuning cache.
 
-use bigmont_cli::formats;
+use megamath_cli::formats;
 use megamath_support::{XorShift64, random_odd_modulus};
 use num_bigint::BigUint;
 use std::path::{Path, PathBuf};
@@ -8,14 +8,14 @@ use std::process::{Command, Output};
 
 mod common;
 
-fn bigmont(args: &[&str]) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_bigmont"));
+fn megamath(args: &[&str]) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_megamath"));
     c.args(args);
     c
 }
 
 fn run(mut c: Command) -> Output {
-    c.output().expect("run bigmont")
+    c.output().expect("run megamath")
 }
 
 fn code(out: &Output) -> Option<i32> {
@@ -24,7 +24,7 @@ fn code(out: &Output) -> Option<i32> {
 
 #[test]
 fn no_arguments_is_a_usage_error_with_exit_code_2() {
-    let out = run(bigmont(&[]));
+    let out = run(megamath(&[]));
     assert_eq!(code(&out), Some(2));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("usage:"),
@@ -35,7 +35,7 @@ fn no_arguments_is_a_usage_error_with_exit_code_2() {
 #[test]
 fn help_exits_0_and_prints_usage() {
     for flag in ["--help", "-h"] {
-        let out = run(bigmont(&[flag]));
+        let out = run(megamath(&[flag]));
         assert_eq!(code(&out), Some(0), "{flag}");
         assert!(
             String::from_utf8_lossy(&out.stdout).contains("usage:"),
@@ -46,23 +46,23 @@ fn help_exits_0_and_prints_usage() {
 
 #[test]
 fn unknown_flags_and_missing_positionals_exit_2() {
-    assert_eq!(code(&run(bigmont(&["--bogus"]))), Some(2));
-    assert_eq!(code(&run(bigmont(&["only-one-file"]))), Some(2));
-    assert_eq!(code(&run(bigmont(&["canary", "only-one-file"]))), Some(2));
+    assert_eq!(code(&run(megamath(&["--bogus"]))), Some(2));
+    assert_eq!(code(&run(megamath(&["only-one-file"]))), Some(2));
+    assert_eq!(code(&run(megamath(&["canary", "only-one-file"]))), Some(2));
 }
 
 #[test]
 fn cache_and_no_cache_together_are_a_usage_error() {
     assert_eq!(
-        code(&run(bigmont(&["a", "b", "--cache", "x", "--no-cache"]))),
+        code(&run(megamath(&["a", "b", "--cache", "x", "--no-cache"]))),
         Some(2)
     );
 }
 
-// ---- tuning cache: default location, BIGMONT_CACHE, --no-cache ----
+// ---- tuning cache: default location, MEGAMATH_CACHE, --no-cache ----
 
 fn tmp_dir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("bigmont-cli-test-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("megamath-cli-test-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -94,7 +94,7 @@ fn files_in(dir: &Path) -> Vec<String> {
 }
 
 #[test]
-fn bigmont_cache_env_names_the_default_cache_and_no_cache_disables_it() {
+fn megamath_cache_env_names_the_default_cache_and_no_cache_disables_it() {
     if !gpu_available() {
         return;
     }
@@ -103,14 +103,14 @@ fn bigmont_cache_env_names_the_default_cache_and_no_cache_disables_it() {
     let cache_dir = dir.join("nested").join("cache-dir"); // parent does not exist yet
     let cache = cache_dir.join("tune.cache");
 
-    let mut c = bigmont(&[
+    let mut c = megamath(&[
         cand.to_str().unwrap(),
         dir.join("v1.bin").to_str().unwrap(),
         "--backend",
         "gpu",
         "--no-cache",
     ]);
-    c.env("BIGMONT_CACHE", &cache);
+    c.env("MEGAMATH_CACHE", &cache);
     let out = run(c);
     assert_eq!(
         code(&out),
@@ -123,13 +123,13 @@ fn bigmont_cache_env_names_the_default_cache_and_no_cache_disables_it() {
         "--no-cache must not create the cache"
     );
 
-    let mut c = bigmont(&[
+    let mut c = megamath(&[
         cand.to_str().unwrap(),
         dir.join("v2.bin").to_str().unwrap(),
         "--backend",
         "gpu",
     ]);
-    c.env("BIGMONT_CACHE", &cache);
+    c.env("MEGAMATH_CACHE", &cache);
     let out = run(c);
     assert_eq!(
         code(&out),
@@ -139,7 +139,7 @@ fn bigmont_cache_env_names_the_default_cache_and_no_cache_disables_it() {
     );
     assert!(
         cache.exists(),
-        "the default (here BIGMONT_CACHE) cache is written"
+        "the default (here MEGAMATH_CACHE) cache is written"
     );
     assert_eq!(
         files_in(&cache_dir),
@@ -156,7 +156,7 @@ fn the_tune_subcommand_writes_the_cache() {
     }
     let dir = tmp_dir("tune");
     let cache = dir.join("tune.cache");
-    let out = run(bigmont(&[
+    let out = run(megamath(&[
         "tune",
         "--bits",
         "1019",
@@ -200,7 +200,7 @@ fn the_tune_subcommand_writes_the_cache() {
 #[test]
 fn an_invalid_limbs_value_is_a_usage_error_naming_the_allowed_values() {
     for bad in ["7", "64", "", "thirty-two"] {
-        let out = run(bigmont(&["a", "b", "--limbs", bad]));
+        let out = run(megamath(&["a", "b", "--limbs", bad]));
         assert_eq!(code(&out), Some(2), "--limbs {bad:?}");
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(
@@ -208,10 +208,10 @@ fn an_invalid_limbs_value_is_a_usage_error_naming_the_allowed_values() {
             "--limbs {bad:?}: {err}"
         );
     }
-    let out = run(bigmont(&["tune", "--limbs=7"]));
+    let out = run(megamath(&["tune", "--limbs=7"]));
     assert_eq!(code(&out), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("--limbs"));
-    let out = run(bigmont(&["--help"]));
+    let out = run(megamath(&["--help"]));
     assert!(
         String::from_utf8_lossy(&out.stdout).contains("--limbs"),
         "the usage text documents the flag"
@@ -219,10 +219,10 @@ fn an_invalid_limbs_value_is_a_usage_error_naming_the_allowed_values() {
 }
 
 fn has_int64() -> Option<bool> {
-    bigmont_cli::env::open_gpu().ok().map(|g| g.has_int64)
+    megamath_cli::env::open_gpu().ok().map(|g| g.has_int64)
 }
 
-/// Whether a forced-32 test can run here; skips loudly (an error unless BIGMONT_ALLOW_SKIP=1) when not.
+/// Whether a forced-32 test can run here; skips loudly (an error unless MEGAMATH_ALLOW_SKIP=1) when not.
 fn int64_available() -> bool {
     match has_int64() {
         Some(true) => true,
@@ -242,7 +242,7 @@ fn limbs_32_runs_a_candidate_file_and_writes_the_expected_verdicts() {
     let cand = candidates(&dir);
     let verdict = dir.join("v.bin");
     let cache = dir.join("tune.cache");
-    let out = run(bigmont(&[
+    let out = run(megamath(&[
         cand.to_str().unwrap(),
         verdict.to_str().unwrap(),
         "--backend",
@@ -291,7 +291,7 @@ fn the_tune_subcommand_forces_a_scheme_and_prints_a_scheme_column() {
     }
     let dir = tmp_dir("tune32");
     let cache = dir.join("tune.cache");
-    let out = run(bigmont(&[
+    let out = run(megamath(&[
         "tune",
         "--bits",
         "1019",
@@ -331,7 +331,7 @@ fn the_tune_subcommand_forces_a_scheme_and_prints_a_scheme_column() {
 
 // ---- early exit (--ee, --bins, --chunk, --growth, --marker) and --lock ----
 
-use bigmont_cli::early_exit::schedule;
+use megamath_cli::early_exit::schedule;
 use std::io::{BufRead, BufReader, Read};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -439,7 +439,7 @@ fn ee_dir(tag: &str, d: &Data) -> PathBuf {
     dir
 }
 
-/// `bigmont cand.bin out.bin --backend cpu --no-cache <extra>` in `dir`.
+/// `megamath cand.bin out.bin --backend cpu --no-cache <extra>` in `dir`.
 fn ee_run(dir: &Path, out_name: &str, extra: &[&str]) -> Output {
     let mut args = vec![
         s(&dir.join("cand.bin")).to_string(),
@@ -450,7 +450,7 @@ fn ee_run(dir: &Path, out_name: &str, extra: &[&str]) -> Output {
     ];
     args.extend(extra.iter().map(|a| a.to_string()));
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    run(bigmont(&refs))
+    run(megamath(&refs))
 }
 
 fn ok(out: &Output) {
@@ -581,7 +581,7 @@ fn bins_list_with_crlf_equals_the_concatenation_run_as_one_file() {
     let sizes = s(&dir.join("sizes.bin")).to_string();
 
     ok(&ee_run(&dir, "one.bin", &["--ee", &sizes]));
-    let out = run(bigmont(&[
+    let out = run(megamath(&[
         s(&dir.join("list.txt")),
         s(&dir.join("list-out.bin")),
         "--backend",
@@ -691,7 +691,7 @@ fn the_summary_line_has_the_documented_format_and_the_independently_computed_wav
 /// Runs `args`; asserts exit status 2, `needle` on stderr and that `out_name` (and its temporary) do not
 /// exist in `dir` afterwards.
 fn expect_input_error(dir: &Path, args: &[&str], out_name: &str, needle: &str) {
-    let out = run(bigmont(args));
+    let out = run(megamath(args));
     assert_eq!(
         code(&out),
         Some(2),
@@ -715,7 +715,7 @@ fn ee_input_errors_exit_2_with_a_message_and_leave_no_output() {
         s(&dir.join("sizes.bin")).to_string(),
         s(&dir.join("o.bin")).to_string(),
     );
-    // `bigmont <input> o.bin --backend cpu --no-cache <extra>` must fail with `needle`.
+    // `megamath <input> o.bin --backend cpu --no-cache <extra>` must fail with `needle`.
     let fails = |input: &str, extra: &[&str], needle: &str| {
         let mut a = vec![input, out.as_str(), "--backend", "cpu", "--no-cache"];
         a.extend_from_slice(extra);
@@ -893,7 +893,7 @@ fn an_absurd_schedule_is_refused_before_anything_is_allocated() {
 
 #[test]
 fn inject_is_still_refused_and_the_ee_flags_are_rejected_by_other_subcommands() {
-    let out = run(bigmont(&["a", "b", "--inject", "1", "2"]));
+    let out = run(megamath(&["a", "b", "--inject", "1", "2"]));
     assert_eq!(code(&out), Some(2));
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
@@ -901,7 +901,7 @@ fn inject_is_still_refused_and_the_ee_flags_are_rejected_by_other_subcommands() 
         "{err}"
     );
     for sub in ["canary", "tune"] {
-        let out = run(bigmont(&[sub, "a", "b", "--ee", "sizes.bin"]));
+        let out = run(megamath(&[sub, "a", "b", "--ee", "sizes.bin"]));
         assert_eq!(code(&out), Some(2), "{sub}");
         assert!(
             String::from_utf8_lossy(&out.stderr).contains("--ee"),
@@ -910,7 +910,7 @@ fn inject_is_still_refused_and_the_ee_flags_are_rejected_by_other_subcommands() 
     }
 }
 
-/// Runs bigmont with `args` while this test holds an exclusive lock on `lock`, releasing it `hold` after
+/// Runs megamath with `args` while this test holds an exclusive lock on `lock`, releasing it `hold` after
 /// the child reports that it is waiting for it. Returns the child's output.
 fn run_while_locked(args: &[&str], lock: &Path, hold: Duration) -> Output {
     let file = std::fs::OpenOptions::new()
@@ -921,11 +921,11 @@ fn run_while_locked(args: &[&str], lock: &Path, hold: Duration) -> Output {
         .open(lock)
         .unwrap();
     file.lock().unwrap();
-    let mut child = bigmont(args)
+    let mut child = megamath(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn bigmont");
+        .expect("spawn megamath");
     let mut stderr = BufReader::new(child.stderr.take().unwrap());
     let mut seen = String::new();
     loop {
@@ -1085,7 +1085,7 @@ fn ee_runs_end_to_end_on_the_gpu() {
         "--ee",
         sizes.as_str(),
     ];
-    let out = run(bigmont(&args));
+    let out = run(megamath(&args));
     ok(&out);
     let (want, tested, waves) = model(&d.plain, &d.sizes, &schedule(6, 1.15, 12), 3);
     assert_eq!(verdicts_of(&dir.join("o.bin")), want);
@@ -1120,7 +1120,7 @@ fn a_gec_run_writes_the_same_verdicts_as_a_plain_run() {
             cache.to_str().unwrap(),
         ];
         args.extend(extra);
-        let out = run(bigmont(&args));
+        let out = run(megamath(&args));
         assert_eq!(
             code(&out),
             Some(0),
@@ -1156,7 +1156,7 @@ fn a_cpu_gec_run_writes_the_same_verdicts_as_a_plain_run_and_reports_no_alarms()
             "--no-cache",
         ];
         args.extend(extra);
-        let out = run(bigmont(&args));
+        let out = run(megamath(&args));
         let err = String::from_utf8_lossy(&out.stderr);
         assert_eq!(code(&out), Some(0), "{err}");
         assert!(err.contains("GEC alarms 0"), "{err}");

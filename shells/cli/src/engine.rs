@@ -24,8 +24,8 @@ pub use megamath::policy::{Backend, Report as EngineReport};
 pub struct Options {
     pub backend: Backend,
     pub selector: AdapterSelector,
-    /// Tuning cache file; `None` tunes every run. (The `bigmont` binary fills this from `--cache`,
-    /// `BIGMONT_CACHE` or the per-user default; the library default is no cache.)
+    /// Tuning cache file; `None` tunes every run. (The `megamath` binary fills this from `--cache`,
+    /// `MEGAMATH_CACHE` or the per-user default; the library default is no cache.)
     pub cache: Option<PathBuf>,
     pub retune: bool,
     /// Which limb schemes the tuner may pick from (`--limbs`): `Auto` (the default) takes whichever
@@ -44,8 +44,8 @@ pub struct Options {
     pub device_retries: u32,
     /// Device re-opens allowed over the engine's whole life.
     pub device_retries_total: u32,
-    /// The longest one GPU wait may take; `None` keeps the library default (the `bigmont` binary
-    /// fills it from `BIGMONT_POLL_TIMEOUT_MS`).
+    /// The longest one GPU wait may take; `None` keeps the library default (the `megamath` binary
+    /// fills it from `MEGAMATH_POLL_TIMEOUT_MS`).
     pub poll_timeout: Option<Duration>,
     /// Runs every Fermat test under the Gerbicz error check (see `megamath::policy::Options::gec`).
     pub gec: bool,

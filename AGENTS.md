@@ -5,7 +5,7 @@ Humans: see `CONTRIBUTING.md` and `AI_POLICY.md`.
 
 ## What this project is
 
-`bigmont-wgpu` runs batched base-2 Fermat probable-prime tests on large integers
+`megamath` (a library, and a command-line tool of the same name) runs batched base-2 Fermat probable-prime tests on large integers
 (tested up to about 2,000 bits) on any GPU supported by `wgpu` (Vulkan, DX12, Metal).
 The kernels are generated WGSL (cooperative Montgomery arithmetic), there is an
 autotuner, a pure-Rust CPU fallback, and a 13-bit-limb scheme that also runs under
@@ -17,8 +17,8 @@ It is a Cargo workspace (edition 2024):
 |---|---|
 | `tests/support` (`megamath-support`) | ground truth for the tests: exact big-integer references and random generators (dev-only, never used at run time) |
 | `megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`), the hybrid policy (`policy::Hybrid`: GPU first, CPU re-checks and fallback), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
-| `shells/cli` (`bigmont-cli`) | the `bigmont` binary: file formats, the tuning-cache file, the environment variables it reads (`env`), a blocking `Engine` over `policy::Hybrid` |
-| `tests/browser` (`bigmont-wasm`) | the browser harness: the pages (`pages/`), the `serve` binary that serves them and generates the kernels they compile (nothing generated is committed), and the wasm32 `Engine` that `rust.html` drives; unpublished |
+| `shells/cli` (`megamath-cli`) | the `megamath` binary: file formats, the tuning-cache file, the environment variables it reads (`env`), a blocking `Engine` over `policy::Hybrid` |
+| `tests/browser` (`megamath-wasm`) | the browser harness: the pages (`pages/`), the `serve` binary that serves them and generates the kernels they compile (nothing generated is committed), and the wasm32 `Engine` that `rust.html` drives; unpublished |
 | `docs/` | design document and measurements (`docs/results/`) |
 
 ## Commands
@@ -31,7 +31,7 @@ cargo doc --workspace --no-deps --all-features                       # docs must
 ```
 
 Run fmt, clippy and test before proposing any change. There is no `benches/`
-directory; performance work uses the `bigmont tune` command and the examples
+directory; performance work uses the `megamath tune` command and the examples
 under `megamath/examples`. `cargo run --release -p megamath --example perf_guard -- --baseline
 docs/results/perf-baseline.tsv` measures the Fermat method on the CPU and the GPU and reports
 regressions against the stored baseline (a report, not a gate: a busy machine is noisy; the baseline
@@ -39,18 +39,18 @@ is only valid on the hardware it was measured on). `megamath/tests/architecture.
 module imports from a layer above it: new modules need a layer in its `RANKS`, and its
 `KNOWN_INVERSIONS` list only shrinks.
 
-The library reads no environment variables: the binary (`bigmont_cli::env`), the tests and the examples (`megamath/tests/common/gpu_env.rs`) read `BIGMONT_ADAPTER`, `BIGMONT_BACKEND`,
-`BIGMONT_INSTANCE_BACKENDS` and `BIGMONT_POLL_TIMEOUT_MS` and pass values in. The test hooks that simulate
+The library reads no environment variables: the binary (`megamath_cli::env`), the tests and the examples (`megamath/tests/common/gpu_env.rs`) read `MEGAMATH_ADAPTER`, `MEGAMATH_BACKEND`,
+`MEGAMATH_INSTANCE_BACKENDS` and `MEGAMATH_POLL_TIMEOUT_MS` and pass values in. The test hooks that simulate
 faulty devices (a device lost on demand, a wait that panics, kernels from caller-supplied source) exist only
 with the `fault-injection` cargo feature, which the crates' own tests turn on through a dev-dependency; with it
 off no public item mentions injection.
 
 GPU tests are **strict**: a missing adapter or capability fails the test.
-`BIGMONT_ALLOW_SKIP=1` turns that into a loud skip (used on CI runners without a
-GPU); `BIGMONT_SKIP_LOG=FILE` also appends each skip to FILE (delete it before a run you
+`MEGAMATH_ALLOW_SKIP=1` turns that into a loud skip (used on CI runners without a
+GPU); `MEGAMATH_SKIP_LOG=FILE` also appends each skip to FILE (delete it before a run you
 want to count), which CI summarises. A new GPU-dependent test skips through the helper in
 its crate's `tests/common/mod.rs`, never with an inline `eprintln!("SKIP ...")`, so the
-skip is counted; the log writer itself lives once, in `megamath/tests/common/skip_log.rs`. `BIGMONT_ADAPTER=SUBSTR` and `BIGMONT_BACKEND=Vulkan|Dx12|...` pick the
+skip is counted; the log writer itself lives once, in `megamath/tests/common/skip_log.rs`. `MEGAMATH_ADAPTER=SUBSTR` and `MEGAMATH_BACKEND=Vulkan|Dx12|...` pick the
 device. Always run the suite with `--test-threads=1`. CI runs it with
 `cargo nextest run --workspace --all-features --no-fail-fast` (plus `cargo test --doc`),
 configured serial in `.config/nextest.toml`: each test gets its own process and a

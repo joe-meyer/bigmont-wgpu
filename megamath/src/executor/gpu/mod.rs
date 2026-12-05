@@ -575,7 +575,7 @@ impl Gpu {
         let device = self.device.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
-            .name("bigmont-gpu-wait".into())
+            .name("megamath-gpu-wait".into())
             .spawn(move || {
                 let result = catch_unwind(AssertUnwindSafe(|| poll(&device, timeout)));
                 let _ = tx.send(result.map_err(|p| panic_text(&*p)));

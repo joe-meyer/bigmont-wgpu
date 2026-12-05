@@ -1,18 +1,18 @@
 //! Measures the raw GPU runner on a candidate file and prints `RunStats` (host-side Montgomery
 //! preparation against GPU dispatch time), without the engine's CPU re-checks.
 //!
-//!   BIGMONT_ADAPTER=... cargo run --release -p bigmont-cli --example fermat_stats -- [--limbs auto|13|32] [--squaring tuned|fused|symmetric|symmetric-pairs] CAND [CAPACITY]
+//!   MEGAMATH_ADAPTER=... cargo run --release -p megamath-cli --example fermat_stats -- [--limbs auto|13|32] [--squaring tuned|fused|symmetric|symmetric-pairs] CAND [CAPACITY]
 //!
 //! `--limbs` restricts the autotuner to a scheme; `--squaring fused|symmetric` then overrides the tuned
 //! squaring structure, to compare the two on the same candidates.
 //! `--tpi N` and `--wg N` override the tuned lane count and workgroup size the same way.
 
-use bigmont_cli::formats;
-use bigmont_cli::log::StderrObserver;
 use megamath::executor::gpu::runner::Runner;
 use megamath::kernel::{KernelConfig, parse_squaring};
 use megamath::scheme::LimbScheme;
 use megamath::tune::{self, SchemeChoice};
+use megamath_cli::formats;
+use megamath_cli::log::StderrObserver;
 use std::path::Path;
 use std::time::Instant;
 
@@ -57,7 +57,7 @@ fn main() {
         .map(|n| n.bits())
         .max()
         .expect("no candidates") as u32;
-    let gpu = bigmont_cli::env::open_gpu().expect("no GPU");
+    let gpu = megamath_cli::env::open_gpu().expect("no GPU");
     println!("adapter: {}", gpu.describe());
     let tuned = pollster::block_on(tune::autotune(
         &gpu,

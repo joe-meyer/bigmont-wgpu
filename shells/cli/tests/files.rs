@@ -1,10 +1,10 @@
-use bigmont_cli::formats::*;
+use megamath_cli::formats::*;
 use megamath_support::{XorShift64, random_odd_modulus};
 use num_bigint::BigUint;
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("bigmont-files-{}-{name}", std::process::id()))
+    std::env::temp_dir().join(format!("megamath-files-{}-{name}", std::process::id()))
 }
 
 #[test]

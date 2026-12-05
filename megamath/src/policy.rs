@@ -1,4 +1,4 @@
-//! Policies decide between executors. [`Hybrid`] is the `bigmont` driver's engine: it chooses the GPU
+//! Policies decide between executors. [`Hybrid`] is the command-line driver's engine: it chooses the GPU
 //! or the CPU, buckets candidates by bit length, and cross-checks the GPU against the CPU reference.
 //!
 //! Verdicts: `n < 2` or even `n != 2` is [`Verdict::Composite`], `n == 2` is

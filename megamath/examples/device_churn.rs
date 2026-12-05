@@ -10,7 +10,7 @@
 //! cycle, all alive until exit). Flags (any order): `thread` runs every cycle on its own spawned
 //! thread that exits before the next cycle (like the test harness); `vkonly` builds the wgpu
 //! Instance with the Vulkan backend only (the library default is now Vulkan + Dx12 + Metal; set
-//! BIGMONT_INSTANCE_BACKENDS=all to get every backend, GL included, back).
+//! MEGAMATH_INSTANCE_BACKENDS=all to get every backend, GL included, back).
 //!
 //! A clean run exits 0; the interesting outcomes are a hang, a crash at exit, or a device-lost error.
 

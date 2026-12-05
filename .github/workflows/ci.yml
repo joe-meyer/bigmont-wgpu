@@ -18,11 +18,11 @@ env:
   # The GPU tests are strict by default (a missing adapter or capability fails
   # the test). Most hosted runners have no usable GPU, so turn missing ones into
   # loud skips.
-  BIGMONT_ALLOW_SKIP: "1"
+  MEGAMATH_ALLOW_SKIP: "1"
   # Every skip is also appended to this file, and the jobs summarise it
   # (.github/scripts/skip_summary.py), so a green run says how much of the GPU
   # suite did not run.
-  BIGMONT_SKIP_LOG: ${{ github.workspace }}/bigmont-skips.log
+  MEGAMATH_SKIP_LOG: ${{ github.workspace }}/megamath-skips.log
 
 jobs:
   lint:
@@ -38,10 +38,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
   # The workspace tests on each OS's default adapter. The Linux and Windows runners
-  # have no usable GPU, so the GPU-dependent tests skip there (BIGMONT_ALLOW_SKIP=1)
+  # have no usable GPU, so the GPU-dependent tests skip there (MEGAMATH_ALLOW_SKIP=1)
   # and the summary step lists them; the macOS runner has a Metal device, so those
   # tests run for real. The `gpu-software` job runs them against a software Vulkan
-  # device. See https://github.com/joe-meyer/bigmont-wgpu/issues/23.
+  # device. See https://github.com/joe-meyer/megamath/issues/23.
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -69,7 +69,7 @@ jobs:
         shell: bash
         run: |
           py=$(command -v python3 || command -v python)
-          "$py" .github/scripts/skip_summary.py "$BIGMONT_SKIP_LOG" "test (${{ matrix.os }})"
+          "$py" .github/scripts/skip_summary.py "$MEGAMATH_SKIP_LOG" "test (${{ matrix.os }})"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -97,10 +97,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     env:
-      BIGMONT_BACKEND: Vulkan
+      MEGAMATH_BACKEND: Vulkan
       # Select lavapipe by name, so a different Vulkan adapter on the runner cannot be
       # picked up and still pass as "software GPU".
-      BIGMONT_ADAPTER: llvmpipe
+      MEGAMATH_ADAPTER: llvmpipe
       LVP_POISON_MEMORY: "true"
       # Mesa's Windows build (pal1000/mesa-dist-win), pinned by version and checked
       # against the release asset's published SHA-256 before it is used.
@@ -169,7 +169,7 @@ jobs:
         shell: bash
         run: |
           py=$(command -v python3 || command -v python)
-          "$py" .github/scripts/skip_summary.py "$BIGMONT_SKIP_LOG" "gpu-software (${{ matrix.os }})" \
+          "$py" .github/scripts/skip_summary.py "$MEGAMATH_SKIP_LOG" "gpu-software (${{ matrix.os }})" \
             --fail-on 'no (int64 )?adapter|lacks subgroup|SUBGROUP|SHADER_INT64'
       - uses: actions/upload-artifact@v7
         if: always()
@@ -190,7 +190,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p megamath -p bigmont-wasm --target wasm32-unknown-unknown --locked
+      - run: cargo check -p megamath -p megamath-wasm --target wasm32-unknown-unknown --locked
 
   docs:
     runs-on: ubuntu-latest

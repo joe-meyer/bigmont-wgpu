@@ -2,7 +2,7 @@
 //! (the same path the kernels use), by writing the `subgroup_size` and `subgroup_invocation_id`
 //! built-ins from a workgroup of 64 invocations.
 //!
-//!   BIGMONT_ADAPTER=6700 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example subgroup_probe
+//!   MEGAMATH_ADAPTER=6700 MEGAMATH_BACKEND=vulkan cargo run --release -p megamath --example subgroup_probe
 
 #[path = "../tests/common/gpu_env.rs"]
 mod gpu_env;
