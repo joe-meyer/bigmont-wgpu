@@ -1,4 +1,4 @@
-//! Driver library for the bigmont binary.
+//! Driver library for the megamath binary.
 
 pub mod cache;
 pub mod canary;

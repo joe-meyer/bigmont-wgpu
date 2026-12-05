@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Summarise the GPU-dependent tests that skipped in a CI run.
 
-GPU tests are strict by default; CI sets BIGMONT_ALLOW_SKIP=1 because hosted runners have no
+GPU tests are strict by default; CI sets MEGAMATH_ALLOW_SKIP=1 because hosted runners have no
 usable GPU, so a test that cannot run prints "SKIP <why>" and passes. A passing test run therefore
 says nothing about how much was actually tested. The test helpers also append one tab-separated
-line per skip (binary, test, reason) to the file named by BIGMONT_SKIP_LOG; this script turns that
+line per skip (binary, test, reason) to the file named by MEGAMATH_SKIP_LOG; this script turns that
 file into a job summary and a warning annotation, so reduced coverage is visible on the PR.
 
 With --fail-on REGEX it also fails the job when any skip reason matches. The software-GPU job
@@ -12,7 +12,7 @@ uses that to stay honest: a skip because there is no adapter or no subgroup supp
 job no longer runs the real wgpu path, and that must not pass silently.
 
 Usage: skip_summary.py LOG TITLE [--fail-on REGEX]
-  LOG       the BIGMONT_SKIP_LOG file (a missing or empty file means nothing skipped)
+  LOG       the MEGAMATH_SKIP_LOG file (a missing or empty file means nothing skipped)
   TITLE     names the job in the summary, for example "ubuntu-latest"
 
 Writes the summary to $GITHUB_STEP_SUMMARY (stdout when that is unset).

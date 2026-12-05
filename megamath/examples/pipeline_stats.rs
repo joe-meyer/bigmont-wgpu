@@ -60,7 +60,7 @@ fn main() {
         println!("skipped: {e}");
         return;
     }
-    let out_dir = std::env::temp_dir().join("bigmont-isa");
+    let out_dir = std::env::temp_dir().join("megamath-isa");
     std::fs::create_dir_all(&out_dir).unwrap();
 
     let source = cfg.wgsl();

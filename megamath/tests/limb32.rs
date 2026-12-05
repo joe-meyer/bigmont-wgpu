@@ -1,6 +1,6 @@
 //! Oracle checks for the 32-bit-limb (u64 products) cooperative squaring kernel. Strict like the
 //! other GPU tests: a missing adapter, SHADER_INT64 or subgroup width fails unless
-//! BIGMONT_ALLOW_SKIP=1.
+//! MEGAMATH_ALLOW_SKIP=1.
 mod common;
 use megamath::executor::gpu::{Batch, Gpu, run_async};
 use megamath::kernel::{KernelConfig, Squaring, Variant};

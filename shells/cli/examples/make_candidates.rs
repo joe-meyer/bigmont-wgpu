@@ -2,7 +2,7 @@
 //! numbers of `--bits N` bits (default 2,029, which take 64 limbs), then 3 probable primes (small-prime
 //! filter plus the CPU Fermat test).
 //!
-//!   cargo run --release -p bigmont-cli --example make_candidates -- [--bits N] COUNT SEED OUT.bin
+//!   cargo run --release -p megamath-cli --example make_candidates -- [--bits N] COUNT SEED OUT.bin
 
 use megamath_support::{XorShift64, random_odd_modulus};
 use num_traits::Zero;
@@ -46,7 +46,8 @@ fn main() {
         numbers.push(n);
         found += 1;
     }
-    bigmont_cli::formats::write_candidates(Path::new(out), &numbers).expect("write candidate file");
+    megamath_cli::formats::write_candidates(Path::new(out), &numbers)
+        .expect("write candidate file");
     eprintln!(
         "wrote {} candidates ({count} random + 3 probable primes, {bits} bits) to {out}",
         numbers.len()

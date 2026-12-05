@@ -1,4 +1,4 @@
-use bigmont_cli::engine::{Backend, Engine, Options};
+use megamath_cli::engine::{Backend, Engine, Options};
 use megamath_support::*;
 use num_bigint::BigUint;
 use num_traits::One;
@@ -109,7 +109,7 @@ fn gpu_backend_matches_the_oracle_and_buckets_by_bit_length() {
     }
     let (ns, want) = batch();
     let cache =
-        std::env::temp_dir().join(format!("bigmont-engine-test-{}.cache", std::process::id()));
+        std::env::temp_dir().join(format!("megamath-engine-test-{}.cache", std::process::id()));
     let _cleanup = RemoveOnDrop(cache.clone());
     let mut e = Engine::open(Options {
         cache: Some(cache),
@@ -145,7 +145,7 @@ fn gpu_backend_matches_the_oracle_and_buckets_by_bit_length() {
 
 #[test]
 fn auto_falls_back_to_cpu_when_no_gpu_works() {
-    // BIGMONT_ADAPTER selects an adapter that does not exist, so GPU open fails; Auto must still answer.
+    // MEGAMATH_ADAPTER selects an adapter that does not exist, so GPU open fails; Auto must still answer.
     let (ns, want) = batch();
     let selector = megamath::executor::gpu::AdapterSelector {
         name: Some("no-such-adapter-xyz".into()),
@@ -224,7 +224,7 @@ fn cache_classes(path: &std::path::Path) -> Vec<String> {
 
 fn temp_cache(tag: &str) -> (std::path::PathBuf, RemoveOnDrop) {
     let path = std::env::temp_dir().join(format!(
-        "bigmont-engine-test-{tag}-{}.cache",
+        "megamath-engine-test-{tag}-{}.cache",
         std::process::id()
     ));
     let _ = std::fs::remove_file(&path);
@@ -381,7 +381,7 @@ fn run_with_scheme(
     if !common::usable_gpu() {
         return None;
     }
-    let gpu = match bigmont_cli::env::open_gpu() {
+    let gpu = match megamath_cli::env::open_gpu() {
         Ok(g) => g,
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));
@@ -564,7 +564,7 @@ fn a_retargeted_32_bit_kernel_that_is_smaller_than_the_self_tested_one_gives_ora
     use megamath::executor::gpu::runner::Runner;
     use megamath::kernel::{KernelConfig, Variant};
     use megamath::scheme::LimbScheme::Limb32;
-    let gpu = match bigmont_cli::env::open_gpu() {
+    let gpu = match megamath_cli::env::open_gpu() {
         Ok(g) => g,
         Err(e) => {
             common::record_skip(&format!("no adapter: {e}"));

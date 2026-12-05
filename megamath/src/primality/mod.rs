@@ -61,7 +61,7 @@ impl Verdict {
         }
     }
 
-    /// The verdict byte of the `bigmont` driver's output files: 0 composite, 1 probable prime,
+    /// The verdict byte of the command-line driver's output files: 0 composite, 1 probable prime,
     /// 2 retest.
     pub fn byte(self) -> u8 {
         match self {
@@ -81,7 +81,7 @@ impl Verdict {
 pub struct FirstHit;
 
 /// The `primality/v1` [`Codebook`](crate::io::Codebook): the codes of [`Verdict::byte`] (0 composite,
-/// 1 probable prime, 2 retest), which are also the bytes the `bigmont` driver has always written.
+/// 1 probable prime, 2 retest), which are also the bytes the command-line driver has always written.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PrimalityV1;
 

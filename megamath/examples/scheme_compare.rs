@@ -2,7 +2,7 @@
 //! at one operand size (default the 2,029-bit class), each through `KernelConfig::for_bits_scheme`
 //! and `executor::gpu::run_async`.
 //!
-//!   BIGMONT_ADAPTER=4070 cargo run --release -p megamath --example scheme_compare
+//!   MEGAMATH_ADAPTER=4070 cargo run --release -p megamath --example scheme_compare
 //!   ... -- --bits 2029 --count 65536 --runs 3 --tpis 4,8,16 --wgs 64,128,256 --schemes 13,32
 //!   ... -- --schemes 13,32 --squarings fused,symmetric,symmetric-pairs   (pairs: 13-bit only)
 //!

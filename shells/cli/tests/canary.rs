@@ -1,8 +1,8 @@
-//! `bigmont canary` pass/fail logic: the pure decision function, then the real binary's exit codes.
+//! `megamath canary` pass/fail logic: the pure decision function, then the real binary's exit codes.
 
-use bigmont_cli::canary::{failures, length_failure};
-use bigmont_cli::engine::EngineReport;
-use bigmont_cli::formats;
+use megamath_cli::canary::{failures, length_failure};
+use megamath_cli::engine::EngineReport;
+use megamath_cli::formats;
 use megamath_support::{XorShift64, fermat_base2, random_odd_modulus};
 use num_bigint::BigUint;
 use std::path::PathBuf;
@@ -157,7 +157,7 @@ fn all_failing_conditions_are_reported_together() {
 // ---- the real binary ----
 
 fn tmp(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("bigmont-canary-{}-{name}", std::process::id()))
+    std::env::temp_dir().join(format!("megamath-canary-{}-{name}", std::process::id()))
 }
 
 struct Files(Vec<PathBuf>);
@@ -185,13 +185,13 @@ fn fixture(tag: &str) -> (PathBuf, PathBuf, Vec<u8>, Files) {
 }
 
 fn canary(cand: &PathBuf, expected: &PathBuf) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_bigmont"))
+    Command::new(env!("CARGO_BIN_EXE_megamath"))
         .args(["canary"])
         .arg(cand)
         .arg(expected)
         .args(["--backend", "cpu", "--no-cache"])
         .output()
-        .expect("run bigmont")
+        .expect("run megamath")
 }
 
 #[test]

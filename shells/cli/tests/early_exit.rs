@@ -1,6 +1,6 @@
 //! Pure early-exit logic: no GPU needed.
 
-use bigmont_cli::early_exit::{EeOutcome, VerdictSource, run_waves, schedule};
+use megamath_cli::early_exit::{EeOutcome, VerdictSource, run_waves, schedule};
 use megamath_support::XorShift64;
 use num_bigint::BigUint;
 use num_traits::ToPrimitive;

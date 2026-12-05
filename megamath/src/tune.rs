@@ -493,7 +493,7 @@ pub async fn first_verified(
 /// So the kernel the engine uses always passed the full self-test, while the slower candidates,
 /// which are never used, skip it: on a software rasteriser the self-test's Fermat ladder dominated
 /// tuning. A cache hit is self-tested again before it is trusted (a new build can generate different
-/// code for the same cached shape), but not timed again. (`bigmont tune` self-tests every row, to
+/// code for the same cached shape), but not timed again. (`megamath tune` self-tests every row, to
 /// print each one's status.)
 ///
 /// Tuning is per limb class (`limb_class(bits)`), not per exact bit length: the self-test and the

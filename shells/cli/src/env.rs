@@ -1,18 +1,18 @@
-//! The environment the `bigmont` binary reads to choose a device. The library reads none of it.
+//! The environment the `megamath` binary reads to choose a device. The library reads none of it.
 //!
-//! - `BIGMONT_ADAPTER`: a substring of the adapter name
-//! - `BIGMONT_BACKEND`: a substring of the backend name (`Vulkan`, `Dx12`, ...)
-//! - `BIGMONT_INSTANCE_BACKENDS`: a comma list for the wgpu instance (`vulkan`, `dx12`, `metal`,
+//! - `MEGAMATH_ADAPTER`: a substring of the adapter name
+//! - `MEGAMATH_BACKEND`: a substring of the backend name (`Vulkan`, `Dx12`, ...)
+//! - `MEGAMATH_INSTANCE_BACKENDS`: a comma list for the wgpu instance (`vulkan`, `dx12`, `metal`,
 //!   `gl`, `primary`, `all`); a bad list is ignored with a warning
-//! - `BIGMONT_POLL_TIMEOUT_MS`: the longest one GPU wait may take, in milliseconds
+//! - `MEGAMATH_POLL_TIMEOUT_MS`: the longest one GPU wait may take, in milliseconds
 
 use megamath::executor::gpu::{AdapterSelector, Gpu, parse_instance_backends};
 use std::time::Duration;
 
-/// The instance backends `BIGMONT_INSTANCE_BACKENDS` asks for; `None` when it is unset, empty or
+/// The instance backends `MEGAMATH_INSTANCE_BACKENDS` asks for; `None` when it is unset, empty or
 /// invalid (a bad list prints a warning and the library default applies).
 pub fn instance_backends_from_env() -> Option<wgpu::Backends> {
-    parse_backends_var(std::env::var("BIGMONT_INSTANCE_BACKENDS").ok().as_deref())
+    parse_backends_var(std::env::var("MEGAMATH_INSTANCE_BACKENDS").ok().as_deref())
 }
 
 fn parse_backends_var(value: Option<&str>) -> Option<wgpu::Backends> {
@@ -20,23 +20,23 @@ fn parse_backends_var(value: Option<&str>) -> Option<wgpu::Backends> {
     match parse_instance_backends(list) {
         Ok(backends) => Some(backends),
         Err(e) => {
-            eprintln!("bigmont: ignoring BIGMONT_INSTANCE_BACKENDS ({e}); using the default");
+            eprintln!("megamath: ignoring MEGAMATH_INSTANCE_BACKENDS ({e}); using the default");
             None
         }
     }
 }
 
-/// The selector `BIGMONT_ADAPTER`, `BIGMONT_BACKEND` and `BIGMONT_INSTANCE_BACKENDS` describe.
+/// The selector `MEGAMATH_ADAPTER`, `MEGAMATH_BACKEND` and `MEGAMATH_INSTANCE_BACKENDS` describe.
 pub fn selector_from_env() -> AdapterSelector {
     AdapterSelector {
-        name: std::env::var("BIGMONT_ADAPTER").ok(),
-        backend: std::env::var("BIGMONT_BACKEND").ok(),
+        name: std::env::var("MEGAMATH_ADAPTER").ok(),
+        backend: std::env::var("MEGAMATH_BACKEND").ok(),
         index: None,
         instance_backends: instance_backends_from_env(),
     }
 }
 
-/// Parses a `BIGMONT_POLL_TIMEOUT_MS` value: a positive number of milliseconds. Anything else
+/// Parses a `MEGAMATH_POLL_TIMEOUT_MS` value: a positive number of milliseconds. Anything else
 /// (unset, empty, zero, not a number) is `None`, which keeps the library's default.
 pub fn parse_poll_timeout_ms(value: Option<&str>) -> Option<Duration> {
     value
@@ -45,9 +45,9 @@ pub fn parse_poll_timeout_ms(value: Option<&str>) -> Option<Duration> {
         .map(Duration::from_millis)
 }
 
-/// `BIGMONT_POLL_TIMEOUT_MS`, parsed by [`parse_poll_timeout_ms`].
+/// `MEGAMATH_POLL_TIMEOUT_MS`, parsed by [`parse_poll_timeout_ms`].
 pub fn poll_timeout_from_env() -> Option<Duration> {
-    parse_poll_timeout_ms(std::env::var("BIGMONT_POLL_TIMEOUT_MS").ok().as_deref())
+    parse_poll_timeout_ms(std::env::var("MEGAMATH_POLL_TIMEOUT_MS").ok().as_deref())
 }
 
 /// Opens the device the environment selects, with the environment's poll timeout.

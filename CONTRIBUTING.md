@@ -1,21 +1,21 @@
 # Contributing
 
-Thanks for helping out! `bigmont-wgpu` is alpha software, so expect churn.
+Thanks for helping out! `megamath` is alpha software, so expect churn.
 
 ## Getting started
 
 ```sh
-git clone https://github.com/joe-meyer/bigmont-wgpu
-cd bigmont-wgpu
+git clone https://github.com/joe-meyer/megamath
+cd megamath
 cargo test --workspace --no-fail-fast -- --test-threads=1
 ```
 
 A GPU with a Vulkan, DX12 or Metal driver is needed for the full suite. The GPU
 tests are strict: a missing adapter or capability fails the test. Set
-`BIGMONT_ALLOW_SKIP=1` to turn that into a loud skip (also set `BIGMONT_SKIP_LOG=FILE` to
+`MEGAMATH_ALLOW_SKIP=1` to turn that into a loud skip (also set `MEGAMATH_SKIP_LOG=FILE` to
 collect the skips in a file, as CI does for its job summary; skips are appended, so delete the
-file before a run you want to count), and `BIGMONT_ADAPTER=SUBSTR`
-or `BIGMONT_BACKEND=Vulkan|Dx12|...` to pick a device. On Linux,
+file before a run you want to count), and `MEGAMATH_ADAPTER=SUBSTR`
+or `MEGAMATH_BACKEND=Vulkan|Dx12|...` to pick a device. On Linux,
 `mesa-vulkan-drivers` (lavapipe) provides a software Vulkan device.
 
 ## Workflow
@@ -31,7 +31,7 @@ or `BIGMONT_BACKEND=Vulkan|Dx12|...` to pick a device. On Linux,
 
 Kernel changes need a differential test against the CPU reference. Performance
 claims need numbers: name the GPU, driver and OS, and include the command you
-ran (for example `bigmont tune`). Don't include hostnames, usernames or other
+ran (for example `megamath tune`). Don't include hostnames, usernames or other
 personal details.
 
 ## Vendor and hardware coverage

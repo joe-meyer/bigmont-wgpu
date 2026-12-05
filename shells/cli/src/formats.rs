@@ -1,4 +1,4 @@
-//! The files the `bigmont` driver reads and writes (file IO only; the formats are the library's).
+//! The files the `megamath` driver reads and writes (file IO only; the formats are the library's).
 //!
 //! - Candidates are a [`megamath::io::Batch`] file, verdicts a [`megamath::io::Results`] file in the
 //!   `primality/v1` codebook (0 composite, 1 probable prime, 2 retest, plus the statuses `Skipped` and
@@ -47,7 +47,7 @@ fn describe(path: &Path, raw: &[u8], e: impl std::fmt::Display) -> String {
     };
     match legacy {
         Some(kind) => format!(
-            "{}: this is a {kind} file; bigmont now reads and writes MEGAMATH batch and results files (megamath::io)",
+            "{}: this is a {kind} file; megamath now reads and writes MEGAMATH batch and results files (megamath::io)",
             path.display()
         ),
         None => format!("{}: {e}", path.display()),

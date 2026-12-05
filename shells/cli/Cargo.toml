@@ -1,6 +1,6 @@
 [package]
-name = "bigmont-cli"
-description = "Candidate/verdict file driver and autotuned engine for bigmont"
+name = "megamath-cli"
+description = "Candidate/verdict file driver and autotuned engine for megamath"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -24,10 +24,12 @@ wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "60cef2be828e03ba54e2e159
 
 [dev-dependencies]
 # The tests need the fault-injection hooks; a dev-dependency on this crate turns the feature on for them.
-bigmont-cli = { path = ".", features = ["fault-injection"] }
+megamath-cli = { path = ".", features = ["fault-injection"] }
 # Test ground truth (exact references and random generators); never used at run time.
 megamath-support = { path = "../../tests/support" }
 
 [[bin]]
-name = "bigmont"
+name = "megamath"
 path = "src/main.rs"
+# The binary shares its name with the library; without this `cargo doc` reports an output filename collision.
+doc = false

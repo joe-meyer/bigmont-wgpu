@@ -1,4 +1,4 @@
-//! The pass/fail decision of `bigmont canary`.
+//! The pass/fail decision of `megamath canary`.
 //!
 //! Comparing final verdicts alone is not enough: the engine already corrects every GPU probable
 //! prime and a sample of GPU composites with the CPU, and a bucket whose GPU run fails is redone on

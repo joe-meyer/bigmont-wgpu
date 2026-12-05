@@ -8,7 +8,7 @@ use num_traits::One;
 
 /// Runs `cfg` on the selected adapter and compares every instance with the oracle.
 /// Fails when there is no adapter or the adapter cannot run this configuration, unless
-/// `BIGMONT_ALLOW_SKIP=1` (then it skips loudly).
+/// `MEGAMATH_ALLOW_SKIP=1` (then it skips loudly).
 fn check(cfg: KernelConfig) {
     check_chain(cfg, 131, 3);
 }

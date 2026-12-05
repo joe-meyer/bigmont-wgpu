@@ -2,7 +2,7 @@
 //! could be built from? Each kernel runs 8 independent dependent chains per lane, so throughput
 //! (not latency) is measured. Adapted from the equivalent probe in the gapsieve project.
 //!
-//!   BIGMONT_ADAPTER=4070 BIGMONT_BACKEND=vulkan cargo run --release -p megamath --example mul_probe
+//!   MEGAMATH_ADAPTER=4070 MEGAMATH_BACKEND=vulkan cargo run --release -p megamath --example mul_probe
 //!
 //! Output: billions of chain steps per second per instruction type, and what that implies as an
 //! upper bound on squarings/s for each arithmetic design (ops per squaring / measured rate).
@@ -91,10 +91,10 @@ fn main() {
 
 async fn run() {
     let instance = wgpu::Instance::default();
-    let name = std::env::var("BIGMONT_ADAPTER")
+    let name = std::env::var("MEGAMATH_ADAPTER")
         .ok()
         .map(|s| s.to_lowercase());
-    let backend = std::env::var("BIGMONT_BACKEND")
+    let backend = std::env::var("MEGAMATH_BACKEND")
         .ok()
         .map(|s| s.to_lowercase());
     let adapter = if name.is_some() || backend.is_some() {
@@ -110,7 +110,7 @@ async fn run() {
                         .as_ref()
                         .is_none_or(|w| format!("{:?}", i.backend).to_lowercase().contains(w))
             })
-            .expect("no adapter matches BIGMONT_ADAPTER / BIGMONT_BACKEND")
+            .expect("no adapter matches MEGAMATH_ADAPTER / MEGAMATH_BACKEND")
     } else {
         instance
             .request_adapter(&wgpu::RequestAdapterOptions {

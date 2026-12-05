@@ -3,7 +3,7 @@
 //! machine with no adapter prints "none".
 //!
 //!   cargo run -p megamath --example adapter_report
-//!   BIGMONT_ADAPTER=llvmpipe BIGMONT_BACKEND=Vulkan cargo run -p megamath --example adapter_report
+//!   MEGAMATH_ADAPTER=llvmpipe MEGAMATH_BACKEND=Vulkan cargo run -p megamath --example adapter_report
 
 #[path = "../tests/common/gpu_env.rs"]
 mod gpu_env;

@@ -3,7 +3,7 @@
 //! longer than the poll timeout is handled the same way. Verdicts must equal the oracle in every
 //! path. The device loss is simulated with `device.destroy()` through the engine's test hooks.
 
-use bigmont_cli::engine::{Backend, Engine, EngineReport, Options};
+use megamath_cli::engine::{Backend, Engine, EngineReport, Options};
 use megamath_support::*;
 use num_bigint::BigUint;
 use std::time::Duration;
@@ -32,7 +32,7 @@ impl Drop for RemoveOnDrop {
 
 fn opts(tag: &str) -> (Options, RemoveOnDrop) {
     let cache = std::env::temp_dir().join(format!(
-        "bigmont-devloss-{tag}-{}.cache",
+        "megamath-devloss-{tag}-{}.cache",
         std::process::id()
     ));
     let _ = std::fs::remove_file(&cache);
