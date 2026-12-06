@@ -52,9 +52,9 @@
 //! below `2^33`, inside the `2^34` bound the next step relies on. The result is `(S + M n) / R <
 //! x^2 / R + n < 2 n` for `x < 4 n`, resolved with the same pending-carry rounds as `limb32.rs`.
 
+use super::limb32::{Gen, conditional_double, resolve};
+use super::unrolled::Mode;
 use crate::kernel::{KernelConfig, SUBGROUP_HELPERS};
-use crate::limb32::{Gen, conditional_double, resolve};
-use crate::unrolled::Mode;
 
 /// Emits the complete native WGSL source for `cfg` (an unrolled 32-bit configuration with `tpi` 4, 8,
 /// 16 or 32) in [`Mode::Squarings`] or [`Mode::Fermat`]. Bindings as in `limb32::wgsl`.

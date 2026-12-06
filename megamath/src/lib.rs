@@ -8,6 +8,10 @@
 //! **Math**: what is computed.
 //! - [`arith`]: number representations and multiplication (Montgomery form, on the host and as
 //!   kernel sources).
+//!   [`arith::hugeint::limbs`] is plain multi-limb arithmetic on the host, the reference for the generated
+//!   kernel functions; [`arith::hugeint`] is integers of any size ([`arith::hugeint::HugeInt`]) and
+//!   the multiply that scales to a hundred million digits (schoolbook, Karatsuba, a three-prime
+//!   number-theoretic transform).
 //! - [`ntheory`]: number-theoretic functions built on `arith`: modular exponentiation, as a Fermat
 //!   test with an optional Gerbicz-Li error check.
 //! - [`primality`]: the primality problem: the outcome [`primality::Verdict`], the
@@ -18,6 +22,8 @@
 //! - [`executor`]: where work runs, [`executor::cpu`] (threads) and [`executor::gpu`] (the device,
 //!   compiled [`executor::gpu::Kernel`]s, the persistent-buffer [`executor::gpu::runner::Runner`]).
 //! - [`kernel`]: kernel configurations and the WGSL generators (native and browser targets).
+//!   [`kernel::limb_ops`] generates embeddable WGSL for multi-limb multiply/add/subtract, and
+//!   [`kernel::multiply`] the stage kernels of the huge multiply that [`executor::gpu::hugemul`] runs.
 //! - [`tune`] and [`validate`]: choosing the fastest kernel shape for an adapter and checking it
 //!   against known answers.
 //! - [`policy`]: [`policy::Hybrid`], GPU first with CPU re-checks and fallback on device loss.
@@ -69,8 +75,6 @@ mod error;
 pub mod executor;
 pub mod io;
 pub mod kernel;
-mod limb32;
-mod limb32sq;
 pub mod ntheory;
 pub mod observe;
 pub mod policy;
@@ -82,8 +86,6 @@ pub mod schedule;
 pub mod scheme;
 mod signal;
 pub mod tune;
-mod unrolled;
-mod unrolledsq;
 pub mod validate;
 mod verdict;
 

@@ -25,10 +25,6 @@ const RANKS: &[(&str, u8)] = &[
     ("scheme", 1),
     // The kernel generators (a facade and the code it calls).
     ("kernel", 2),
-    ("limb32", 2),
-    ("limb32sq", 2),
-    ("unrolled", 2),
-    ("unrolledsq", 2),
     ("ntheory", 3),
     // Where work runs.
     ("executor", 4),

@@ -66,10 +66,10 @@
 //! light passes are about three times rarer than in the fused loop (`PERIOD` there is 20); the period is
 //! the largest that keeps every word below `2^32`, including the `hi` words added at the end.
 
-use crate::kernel::{KernelConfig, Packing, SUBGROUP_HELPERS, Target};
-use crate::unrolled::{
+use super::unrolled::{
     Gen, Mode, conditional_double, full_normalize, hoists, light_pass, prologue, store,
 };
+use crate::kernel::{KernelConfig, Packing, SUBGROUP_HELPERS, Target};
 
 /// Largest limb value (`MASK`).
 const M: u64 = 0x1fff;

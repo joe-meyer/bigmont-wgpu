@@ -48,3 +48,27 @@ pub fn open_gpu(cfg: KernelConfig) -> Option<Gpu> {
     );
     Some(gpu)
 }
+
+/// The selected adapter when it offers `need`, or `None` after a loud skip (the tests' one way to
+/// skip, so CI counts it).
+pub fn open_gpu_caps(what: &str, need: megamath::scheme::Caps) -> Option<Gpu> {
+    let gpu = match gpu_env::open() {
+        Ok(g) => g,
+        Err(e) => {
+            skip(format!("{what}: no adapter: {e}"));
+            return None;
+        }
+    };
+    if !gpu.caps().satisfies(need) {
+        skip(format!(
+            "{what}: the adapter lacks {}",
+            gpu.caps().missing(need).join(" and ")
+        ));
+        return None;
+    }
+    eprintln!(
+        "adapter: {} ({:?}), {what}",
+        gpu.info.name, gpu.info.backend
+    );
+    Some(gpu)
+}

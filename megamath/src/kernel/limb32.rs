@@ -34,8 +34,8 @@
 //! (`m = lo(T0 + X0 * b) * ninv` with `ninv = -n^-1 mod 2^32`); the carries of that limb enter lane
 //! 0's first chain element.
 
+use super::unrolled::Mode;
 use crate::kernel::{KernelConfig, SUBGROUP_HELPERS};
-use crate::unrolled::Mode;
 
 /// Emits the complete native WGSL source for `cfg` (an unrolled 32-bit configuration with
 /// `tpi` 4, 8, 16 or 32). Same bindings as the 13-bit unrolled kernel: `params`, `n_limbs`,

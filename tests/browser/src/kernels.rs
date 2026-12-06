@@ -12,13 +12,18 @@
 //! | `matrix/sym_fermat_...`, `matrix/sympairs_fermat_...` | the same with the symmetric squaring, without and with packed operands |
 //! | `matrix/squarings_b2029_tpi8_wg64` | the squaring-chain kernel, 13-bit, browser form |
 //! | `matrix/limb32_native_fermat_...`, `matrix/limb32_native_squarings_...` | the native-only 32-bit kernels (a negative control: a browser must reject them) |
+//! | `limb_ops/mul_portable16_4x4`, `limb_ops/smul_portable16_3x5` | the per-thread fixed-width arithmetic batch shaders (see `pages/limb_ops.html`); `limb_ops/mul_native32_4x4` is a negative control |
 
+use megamath::kernel::limb_ops::{BatchOp, LimbOpsScheme};
 use megamath::kernel::{KernelConfig, Target, Variant, parse_squaring};
 use megamath::scheme::LimbScheme;
 
 /// The generated source for a kernel name as the pages request it (without the `.wgsl` suffix), or
 /// the reason there is none.
 pub fn generate(name: &str) -> Result<String, String> {
+    if let Some(rest) = name.strip_prefix("limb_ops/") {
+        return generate_limb_ops(rest);
+    }
     let (matrix, name) = match name.strip_prefix("matrix/") {
         Some(rest) => (true, rest),
         None => (false, name),
@@ -109,6 +114,33 @@ pub fn generate(name: &str) -> Result<String, String> {
     }
 }
 
+/// `mul_portable16_4x4`, `smul_native32_3x5`.
+fn generate_limb_ops(name: &str) -> Result<String, String> {
+    let unknown = || format!("no kernel is called limb_ops/{name:?}");
+    let parts: Vec<&str> = name.split('_').collect();
+    let scheme = |s: &str| match s {
+        "portable16" => Some(LimbOpsScheme::Portable16),
+        "native32" => Some(LimbOpsScheme::Native32),
+        _ => None,
+    };
+    match parts[..] {
+        [op, s, widths] => {
+            let op = match op {
+                "mul" => BatchOp::Mul,
+                "smul" => BatchOp::Smul,
+                _ => return Err(unknown()),
+            };
+            let (a, b) = widths.split_once('x').ok_or_else(unknown)?;
+            let (a, b) = (
+                a.parse::<u32>().map_err(|_| unknown())?,
+                b.parse::<u32>().map_err(|_| unknown())?,
+            );
+            megamath::kernel::limb_ops::batch_kernel(scheme(s).ok_or_else(unknown)?, op, a, b)
+        }
+        _ => Err(unknown()),
+    }
+}
+
 /// Every name the pages in `pages/` ask for, with what each was committed as before the kernels were
 /// generated: the squaring-mode kernels, the Fermat kernel, and the matrix over 4 sizes, 4 lane counts
 /// and the three squaring structures, plus the 32-bit negative controls.
@@ -129,12 +161,44 @@ pub fn all_names() -> Vec<String> {
     names.push("matrix/squarings_b2029_tpi8_wg64".into());
     names.push("matrix/limb32_native_fermat_b2029_tpi8_wg64".into());
     names.push("matrix/limb32_native_squarings_b2029_tpi8_wg64".into());
+    for n in [
+        "limb_ops/mul_portable16_4x4",
+        "limb_ops/smul_portable16_3x5",
+        "limb_ops/mul_portable16_16x16",
+        "limb_ops/mul_native32_4x4",
+    ] {
+        names.push(n.into());
+    }
     names
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn limb_ops_kernels_are_generated_and_portable_ones_have_no_64_bit_integers() {
+        for name in [
+            "limb_ops/mul_portable16_4x4",
+            "limb_ops/smul_portable16_3x5",
+            "limb_ops/mul_portable16_16x16",
+        ] {
+            let src = generate(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(src.contains("@compute"), "{name}");
+            assert!(!src.contains("u64") && !src.contains("i64"), "{name}");
+        }
+        let native = generate("limb_ops/mul_native32_4x4").unwrap();
+        assert!(native.contains("u64"));
+        for bad in [
+            "limb_ops/",
+            "limb_ops/mul_portable16_0x4",
+            "limb_ops/mul_portable16_4",
+            "limb_ops/div_portable16_4x4",
+            "limb_ops/prime_portable16",
+        ] {
+            assert!(generate(bad).is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn every_name_the_pages_use_generates_a_kernel() {
