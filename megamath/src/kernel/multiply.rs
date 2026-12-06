@@ -196,19 +196,20 @@ const CARRY_CHUNKS_BODY: &str = "@group(0) @binding(1) var<storage, read> l: arr
 // Whether position m carries out by itself (bit m of g).
 fn gbit(m: u32) -> u32 { return (g[m >> 5u] >> (m & 31u)) & 1u; }
 
-// Carry out of a position with low word v and own carry gm, given carry in cin: the position carries
-// by itself (gm), or v = 2^32 - 1 and a carry in wraps it to 0 and carries on. (v = 2^32 - 1 implies
-// gm = 0, so the two cannot both hold.)
 @compute @workgroup_size(256)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
     let c = gid.y * (nwg.x * 256u) + gid.x;
     if (c >= prm.chunks) { return; }
     let lo = c * prm.chunk;
     let hi = min(lo + prm.chunk, prm.n);
+    // out0 and out1 are the chunk's carry out for carry in 0 and 1, folded position by position.
     var out0 = 0u;
     var out1 = 1u;
     for (var m = lo; m < hi; m = m + 1u) {
         let gm = gbit(m);
+        // Carry out of position m given the carry in cin: the position carries by itself (gm), or
+        // v = 2^32 - 1 and a carry in wraps it to 0 and carries on. (v = 2^32 - 1 implies gm = 0, so
+        // the two cannot both hold.)
         let all_ones = select(0u, 1u, l[m] == 0xffffffffu);
         out0 = gm | (out0 & all_ones);
         out1 = gm | (out1 & all_ones);

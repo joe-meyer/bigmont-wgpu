@@ -12,7 +12,7 @@ What was run, on what, and what it shows. Everything below was measured in this 
 
 ## Correctness runs
 
-- `cargo test -p megamath --lib arith::hugeint`: 9 passed. NTT, Karatsuba and the ladder against `num-bigint` at every size
+- `cargo test -p megamath --lib arith::hugeint`: 13 passed. NTT, Karatsuba and the ladder against `num-bigint` at every size
   boundary (powers of two and their neighbours up to 2^10, 1 limb against many, unequal pairs, 5000-limb operands), with
   all-ones, lone-top-bit, alternating and random operands; `HugeInt` conversions, sign and two's complement.
 - `cargo test -p megamath --test hugemul -- --test-threads=1`: 9 passed, 1 ignored (the manual run below). GPU against

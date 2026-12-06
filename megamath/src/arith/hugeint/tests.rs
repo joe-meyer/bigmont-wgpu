@@ -144,11 +144,43 @@ fn a_zero_operand_gives_a_zero_product_of_the_right_width() {
 #[test]
 fn the_ntt_refuses_a_product_longer_than_its_largest_transform() {
     // A product longer than the largest transform is refused with the limit named; the ladder then
-    // uses Karatsuba. (Lengths only: the refusal comes before any arithmetic.)
+    // splits it (next test). (Lengths only: the refusal comes before any arithmetic.)
     let long = ntt::MAX_LEN + 1;
     let msg = ntt::check_len(long, 1).unwrap_err();
     assert!(msg.contains(&ntt::MAX_LEN.to_string()), "{msg}");
     assert!(ntt::check_len(ntt::MAX_LEN, 1).is_ok());
+}
+
+#[test]
+fn a_product_too_long_for_one_transform_is_split_into_transforms_that_fit() {
+    // With transforms capped at a few hundred points, operands up to ten times longer must be
+    // split (both operands, when each alone is over the cap), including the carries between pieces:
+    // all-ones operands carry out of every piece.
+    let mut rng = Lcg(21);
+    let t = Thresholds {
+        karatsuba: 8,
+        ntt: 16,
+        gpu: 0,
+    };
+    for max_len in [40, 100, 300] {
+        for (a, b) in [
+            (16, 16),
+            (50, 50),
+            (200, 40),
+            (40, 200),
+            (1000, 17),
+            (500, 450),
+        ] {
+            for kind in [0, 1, 2, 4] {
+                let (x, y) = (rng.limbs(a, kind), rng.limbs(b, kind + 1));
+                assert_eq!(
+                    mul_limbs_within(&x, &y, &t, max_len),
+                    expected(&x, &y),
+                    "{a}x{b} kind {kind} cap {max_len}"
+                );
+            }
+        }
+    }
 }
 
 fn huge(v: &BigInt) -> HugeInt {

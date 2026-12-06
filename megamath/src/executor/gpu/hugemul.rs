@@ -11,8 +11,10 @@
 //! **Limits.** One storage binding is at most `max_storage_buffer_binding_size` (128 MiB on every
 //! adapter measured), which is 2^25 words there. The result has `la + lb` limbs and must fit one
 //! binding, so two operands of 10,381,026 limbs (1e8 digits) fit, and two of 2^24 limbs do. Anything
-//! longer is an an error naming the limit. Device memory is about `7 n` words for a
-//! transform of `n` points. Needs `SHADER_INT64`.
+//! longer is an error naming the limit. Device memory is about `7 n` words for a transform of `n`
+//! points (about 940 MB at `n = 2^25`). That total is not checked up front, only the binding and
+//! buffer sizes: an allocation the device refuses comes back as an `Err` (the buffers are created
+//! under error scopes), but that path was not run on a small-memory adapter. Needs `SHADER_INT64`.
 
 use super::compute::Program;
 use super::{Gpu, guarded};
@@ -138,7 +140,10 @@ impl HugeMul {
     /// and the product fits the device, otherwise [`HugeInt::mul_with`] on the CPU.
     ///
     /// Only a product too long for the device's buffers falls back to the CPU; a device failure is
-    /// still an `Err`, so a caller can reopen the device or choose to fall back itself.
+    /// still an `Err`, so a caller can reopen the device or choose to fall back itself. That CPU
+    /// multiply is slow at this size (a single thread, the transform split into pieces beyond
+    /// `ntt::MAX_LEN` points), so a caller with products near the device's limit may prefer to check
+    /// [`HugeMul::max_product_limbs`] first.
     pub async fn mul_auto_async(
         &self,
         gpu: &Gpu,
@@ -185,6 +190,9 @@ impl HugeMul {
         let (device, queue) = (&gpu.device, &gpu.queue);
         let log2n = n.trailing_zeros();
         let n_pos = a.len() + b.len();
+        // The parameter blocks below cast lengths to `u32`: `mul_limbs_async` bounds them by
+        // `max_product_limbs`, at most `ntt::MAX_LEN`.
+        debug_assert!(n_pos <= ntt::MAX_LEN && n <= ntt::MAX_LEN);
         let chunks = n_pos.div_ceil(CARRY_CHUNK as usize);
         let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
         let garner = Garner::new();

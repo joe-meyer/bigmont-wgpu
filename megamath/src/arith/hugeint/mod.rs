@@ -49,17 +49,64 @@ impl Default for Thresholds {
 
 /// The product of two limb slices as `a.len() + b.len()` limbs (leading zero limbs kept), by the
 /// method [`Thresholds`] chooses for their sizes.
+///
+/// A product too long for one transform ([`ntt::MAX_LEN`] points, products of about 3 * 10^8 decimal
+/// digits per operand) is not handed to Karatsuba, which would take hours there: the longer operand
+/// is split in halves until each piece fits, and the pieces' products are added. It is correct at
+/// any size, and slow in proportion (`HugeInt`'s `*` takes the same route).
+///
+/// The method is chosen by the shorter operand only. A very unequal pair (8,192 limbs by ten
+/// million, say) runs one transform over the sum of the lengths; whether cutting the long operand
+/// into pieces as long as the short one would be faster was not measured, and the GPU's fixed
+/// cost per call (see [`Thresholds`]) makes it unlikely there.
 pub fn mul_limbs(a: &[u32], b: &[u32], thresholds: &Thresholds) -> Vec<u32> {
-    let shorter = a.len().min(b.len());
-    if shorter >= thresholds.ntt
-        && let Ok(product) = ntt::try_mul(a, b)
-    {
-        return product;
+    mul_limbs_within(a, b, thresholds, ntt::MAX_LEN)
+}
+
+/// [`mul_limbs`] with transforms of at most `max_len` points (at most [`ntt::MAX_LEN`]); a smaller
+/// value lets the tests reach the splitting without operands of tens of millions of limbs.
+fn mul_limbs_within(a: &[u32], b: &[u32], thresholds: &Thresholds, max_len: usize) -> Vec<u32> {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    if short.len() >= thresholds.ntt {
+        if short.len() + long.len() <= max_len + 1
+            && let Ok(product) = ntt::try_mul(a, b)
+        {
+            return product;
+        }
+        // Too long for one transform: split the longer operand, multiply the halves and add.
+        // Each half is shorter than `long`, so the recursion ends once the pieces fit.
+        let half = long.len() / 2;
+        let (low, high) = long.split_at(half);
+        let mut out = vec![0u32; a.len() + b.len()];
+        add_at(
+            &mut out,
+            0,
+            &mul_limbs_within(short, low, thresholds, max_len),
+        );
+        add_at(
+            &mut out,
+            half,
+            &mul_limbs_within(short, high, thresholds, max_len),
+        );
+        return out;
     }
-    if shorter >= thresholds.karatsuba {
+    if short.len() >= thresholds.karatsuba {
         return karatsuba::mul(a, b, thresholds.karatsuba);
     }
     limbs::mul(a, b)
+}
+
+/// `out += add << (32 * offset)`. The sum must fit `out`: a carry never leaves it.
+fn add_at(out: &mut [u32], offset: usize, add: &[u32]) {
+    let mut carry = false;
+    let mut i = 0;
+    while i < add.len() || carry {
+        let (sum, c1) = out[offset + i].overflowing_add(add.get(i).copied().unwrap_or(0));
+        let (sum, c2) = sum.overflowing_add(u32::from(carry));
+        out[offset + i] = sum;
+        carry = c1 || c2;
+        i += 1;
+    }
 }
 
 /// The product of two integers given as anything that converts to a [`HugeInt`] (`u32`, `u64`, `i64`,
