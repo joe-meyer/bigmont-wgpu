@@ -4,7 +4,7 @@ What was run, on what, and what it shows. Everything below was measured in this 
 
 ## Hardware and software
 
-- GPU: AMD Radeon RX 6700 XT, Vulkan backend (`SHADER_INT64` available). Windows 11. wgpu pinned trunk `60cef2be`.
+- GPU: AMD Radeon RX 6700 XT, driver 32.0.21045.16010 (as reported by Windows), Vulkan backend (`SHADER_INT64` available). Windows 11. wgpu pinned trunk `60cef2be`.
 - CPU: AMD Ryzen 7 5800X, one thread (the CPU methods here are single-threaded).
 - Not run: any other GPU vendor (NVIDIA, Intel, Apple), a software rasteriser, DX12 for the multiply itself (that
   backend of the same GPU has no `SHADER_INT64`; only the refusal path was run there), any browser (the huge multiply
