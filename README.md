@@ -40,6 +40,7 @@ Raw speed matters, but it comes second: where portability and speed conflict, po
 
 ## What it does
 
+- Also provides plain multi-limb multiply/add/subtract as embeddable WGSL (`megamath::kernel::limb_ops`) with a CPU twin, for kernels that need arithmetic next to the Fermat engine, and a multiply for integers of up to a hundred million digits (`megamath::arith::hugeint`, on the CPU or, with `SHADER_INT64`, on the GPU through `megamath::executor::gpu::hugemul`).
 - The engine (`megamath`, `Runner::fermat_async`) takes plain big integers and returns Fermat verdicts. The `megamath`
   command-line driver is one ready-made front end on top of it.
 - The driver also implements the in-driver early-exit interface (`--bins`, `--ee SIZES`, `--chunk`, `--growth`, `--lock`)

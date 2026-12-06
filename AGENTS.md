@@ -16,7 +16,7 @@ It is a Cargo workspace (edition 2024):
 | Path | What |
 |---|---|
 | `tests/support` (`megamath-support`) | ground truth for the tests: exact big-integer references and random generators (dev-only, never used at run time) |
-| `megamath` | the library: kernel generators (`unrolled.rs`, `limb32.rs`), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`), the hybrid policy (`policy::Hybrid`: GPU first, CPU re-checks and fallback), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`) |
+| `megamath` | the library: kernel generators (`kernel/`: the Fermat kernels `unrolled.rs` and `limb32.rs`, `limb_ops` for embeddable multi-limb arithmetic, `multiply` for the any-size multiply's stages), `Runner`, device handling, the autotuner (`tune`) and self-test (`validate`), the hybrid policy (`policy::Hybrid`: GPU first, CPU re-checks and fallback), and the pure-Rust 64-bit-limb Montgomery CPU backend (`arith::montgomery::cpu`, `ntheory::modexp`, `executor::cpu`), `kernel::limb_ops` (plain multi-limb arithmetic as embeddable WGSL, with the CPU twin `arith::hugeint::limbs` and the batch runner `executor::gpu::limb_ops`), `arith::hugeint` and `kernel::multiply`/`executor::gpu::hugemul` (integers of any size, and their multiply on the CPU and, with `SHADER_INT64`, on the GPU), `executor::gpu::compute` (run one generated shader once over caller buffers) |
 | `shells/cli` (`megamath-cli`) | the `megamath` binary: file formats, the tuning-cache file, the environment variables it reads (`env`), a blocking `Engine` over `policy::Hybrid` |
 | `tests/browser` (`megamath-wasm`) | the browser harness: the pages (`pages/`), the `serve` binary that serves them and generates the kernels they compile (nothing generated is committed), and the wasm32 `Engine` that `rust.html` drives; unpublished |
 | `docs/` | design document and measurements (`docs/results/`) |
@@ -87,7 +87,7 @@ keeps working and stays the documented local command.
   the gaps. Fill in the "Tested on" section of the PR template; "untested" is an
   acceptable answer, a silent omission is not. Never claim coverage you didn't run.
 - **Test in a browser whenever the change can reach one.** A change to `megamath`,
-  the 13-bit kernel generators (`unrolled.rs`), `tests/browser`, or the
+  the 13-bit kernel generators (`kernel/unrolled.rs`), `tests/browser`, or the
   pinned wgpu can behave differently under WebGPU, and CI's `wasm-check` only compiles for
   wasm32, it never runs anything. Before opening the PR, build and serve as described in
   `tests/browser/README.md` and run `rust.html` (the real Rust

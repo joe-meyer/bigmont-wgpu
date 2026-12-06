@@ -1,6 +1,9 @@
 //! wgpu device setup, input batches, and the kernel runner.
 
+pub mod compute;
+pub mod hugemul;
 mod kernel;
+pub mod limb_ops;
 pub mod runner;
 
 use kernel::KernelCache;

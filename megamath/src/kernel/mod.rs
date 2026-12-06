@@ -3,6 +3,16 @@
 use crate::arith::montgomery::LIMBS;
 use crate::scheme::{Caps, LimbScheme};
 
+mod limb32;
+mod limb32sq;
+// `limb_ops`: embeddable multi-limb arithmetic (add, subtract, negate, multiply on 1 to 16 limbs).
+// `multiply`: the any-size multiply's stage kernels (the three-prime transform, the carry resolve).
+// Each documents itself in its own file header.
+pub mod limb_ops;
+pub mod multiply;
+mod unrolled;
+mod unrolledsq;
+
 const TEMPLATE: &str = include_str!("mont.wgsl");
 
 /// Scalar helpers for TPI = 1: no cross-lane traffic at all.
@@ -302,19 +312,15 @@ impl KernelConfig {
                 return Err("32-bit limbs are generated for the unrolled variant only".to_string());
             }
             if self.squaring == Squaring::Symmetric {
-                return crate::limb32sq::wgsl(self, crate::unrolled::Mode::Squarings);
+                return limb32sq::wgsl(self, unrolled::Mode::Squarings);
             }
-            return crate::limb32::wgsl(self, crate::unrolled::Mode::Squarings);
+            return limb32::wgsl(self, unrolled::Mode::Squarings);
         }
         if self.variant == Variant::Unrolled {
             if self.squaring == Squaring::Symmetric {
-                return crate::unrolledsq::wgsl(self, target, crate::unrolled::Mode::Squarings);
+                return unrolledsq::wgsl(self, target, unrolled::Mode::Squarings);
             }
-            return Ok(crate::unrolled::wgsl(
-                self,
-                target,
-                crate::unrolled::Mode::Squarings,
-            ));
+            return Ok(unrolled::wgsl(self, target, unrolled::Mode::Squarings));
         }
         if self.squaring == Squaring::Symmetric {
             return Err(
@@ -357,18 +363,14 @@ impl KernelConfig {
         }
         if self.scheme == LimbScheme::Limb32 {
             if self.squaring == Squaring::Symmetric {
-                return crate::limb32sq::wgsl(self, crate::unrolled::Mode::Fermat);
+                return limb32sq::wgsl(self, unrolled::Mode::Fermat);
             }
-            return crate::limb32::wgsl(self, crate::unrolled::Mode::Fermat);
+            return limb32::wgsl(self, unrolled::Mode::Fermat);
         }
         if self.squaring == Squaring::Symmetric {
-            return crate::unrolledsq::wgsl(self, target, crate::unrolled::Mode::Fermat);
+            return unrolledsq::wgsl(self, target, unrolled::Mode::Fermat);
         }
-        Ok(crate::unrolled::wgsl(
-            self,
-            target,
-            crate::unrolled::Mode::Fermat,
-        ))
+        Ok(unrolled::wgsl(self, target, unrolled::Mode::Fermat))
     }
 
     /// The Montgomery multiply source (unrolled variant only): bindings 0..3 as in squaring mode
@@ -382,12 +384,8 @@ impl KernelConfig {
             );
         }
         if self.scheme == LimbScheme::Limb32 {
-            return crate::limb32::wgsl(self, crate::unrolled::Mode::Mul);
+            return limb32::wgsl(self, unrolled::Mode::Mul);
         }
-        Ok(crate::unrolled::wgsl(
-            self,
-            target,
-            crate::unrolled::Mode::Mul,
-        ))
+        Ok(unrolled::wgsl(self, target, unrolled::Mode::Mul))
     }
 }
