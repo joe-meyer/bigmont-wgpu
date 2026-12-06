@@ -6,7 +6,10 @@ What was run, on what, and what it shows. Everything below was measured in this 
 
 - GPU: AMD Radeon RX 6700 XT, driver 32.0.21045.16010 (as reported by Windows), Vulkan backend (`SHADER_INT64` available). Windows 11. wgpu pinned trunk `60cef2be`.
 - CPU: AMD Ryzen 7 5800X, one thread (the CPU methods here are single-threaded).
-- Not run: any other GPU vendor (NVIDIA, Intel, Apple), a software rasteriser, DX12 for the multiply itself (that
+- Second machine, for the NVIDIA runs and the CPU split run: NVIDIA GeForce RTX 4070 Laptop GPU, driver 615.71.09, Vulkan
+  backend (`SHADER_INT64` available), Ubuntu 26.04; CPU AMD Ryzen 7 7840HS, one thread. The same wgpu pin. Its storage
+  binding is 128 MiB too, so `max_product_limbs` is 2^25 there as well.
+- Not run: any other GPU vendor (Intel, Apple), a software rasteriser, DX12 for the multiply itself (that
   backend of the same GPU has no `SHADER_INT64`; only the refusal path was run there), any browser (the huge multiply
   is native-only: it needs `SHADER_INT64`, which WebGPU does not offer).
 
@@ -15,7 +18,7 @@ What was run, on what, and what it shows. Everything below was measured in this 
 - `cargo test -p megamath --lib arith::hugeint`: 13 passed. NTT, Karatsuba and the ladder against `num-bigint` at every size
   boundary (powers of two and their neighbours up to 2^10, 1 limb against many, unequal pairs, 5000-limb operands), with
   all-ones, lone-top-bit, alternating and random operands; `HugeInt` conversions, sign and two's complement.
-- `cargo test -p megamath --test hugemul -- --test-threads=1`: 9 passed, 1 ignored (the manual run below). GPU against
+- `cargo test -p megamath --test hugemul -- --test-threads=1`: 9 passed, 3 ignored (the manual runs below), on both GPUs. GPU against
   `num-bigint` at the same kinds of boundaries (convolution lengths around every power of two from 2^2 to 2^12), all-ones
   carry chains up to 100,000 limbs, 1e6 decimal digits (103,810 limbs) random and all-ones, GPU against the CPU transform
   at 65,536 limbs, the refusal of a product over the device's limit, the automatic CPU/GPU choice on both sides of every
@@ -25,6 +28,17 @@ What was run, on what, and what it shows. Everything below was measured in this 
   digits in 1.23 s (the longest carry chains); all-ones 2^24 limbs each in 1.33 s (the largest the binding admits; its
   coefficients reach 2^88 against a prime product of about 2^90.47). All passed. These times are wall time of
   `mul_limbs_async`: upload, three primes of transforms, reconstruction, carry resolve, readback.
+- The same manual run on the RTX 4070 Laptop (Vulkan): random 1e8 digits in 0.54 s, all-ones 1e8 digits in 0.50 s, all-ones
+  2^24 limbs each in 0.55 s. All passed.
+- Manual, exact (no second implementation, no residues), on both GPUs, `the_largest_products_are_exact`: all-ones operands
+  square to the closed form `(2^(32 n) - 1)^2 = 2^(64 n) - 2^(32 n + 1) + 1`, compared limb by limb, at n = 10,381,026
+  (1e8 digits) and n = 2^24 (1.31 s and 1.33 s on the RX 6700 XT; 0.50 s and 0.55 s on the RTX 4070). And random
+  operands satisfy `(a + b)^2 = a^2 + 2ab + b^2` limb for limb (four GPU multiplies each), at n = 10,381,026 and
+  n = 2^24 - 2 (about 1.6e8 digits): 5.1 s and 4.2 s on the RX 6700 XT, 2.1 s and 2.2 s on the RTX 4070.
+- Manual, CPU past one transform, `a_product_beyond_one_cpu_transform_is_split_and_checked` (RTX 4070 machine's CPU, one
+  thread): operands of 2^25 + 1 limbs (about 3.2e8 digits each), one point over the largest transform, so `mul_limbs`
+  splits the longer operand. All-ones: exact closed form, 107 s. Random: residues modulo the five moduli all agree, 124 s.
+  The GPU was not run at this size (the product is over its limit); no CPU-against-GPU factor is claimed from it.
 - A residue check is strong evidence, not a proof: a wrong product would have to agree with the right one modulo all five.
 
 ## Crossovers (`cargo run --release -p megamath --example hugemul_probe`, best of several runs)
