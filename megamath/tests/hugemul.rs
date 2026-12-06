@@ -248,6 +248,137 @@ fn a_hundred_million_digits_checks_by_residues() {
     }
 }
 
+/// `x` zero-extended to `width` limbs.
+fn padded(x: &[u32], width: usize) -> Vec<u32> {
+    let mut v = x.to_vec();
+    v.resize(width, 0);
+    v
+}
+
+/// Exact checks at the largest sizes, with no second multiply implementation and no residues:
+///
+/// - `(2^(32 n) - 1)^2 = 2^(64 n) - 2^(32 n + 1) + 1`, so the product of two all-ones operands is
+///   known limb by limb: limb 0 is 1, limbs 1 to n - 1 are 0, limb n is 0xFFFFFFFE and the rest
+///   0xFFFFFFFF. Every carry of the transform and the carry resolve is on the path.
+/// - `(a + b)^2 = a^2 + 2 a b + b^2` for random `a` and `b`, compared limb for limb. The four
+///   products are separate GPU multiplies of different operands, so a fault in the transform, the
+///   reconstruction or the carries would have to cancel across all four to pass.
+///
+/// Sizes: 1e8 decimal digits (10,381,026 limbs) and the largest the device admits (`n` limbs each
+/// with `2 n` a power of two at most the product limit, so the all-ones case; for the identity two
+/// limbs fewer, since `a + b` has a limb more and its square must fit as well).
+///
+/// Run: `cargo test -p megamath --test hugemul --release -- --ignored --nocapture --test-threads=1`
+#[test]
+#[ignore = "manual: allocates about 1 GiB of device memory (more on a device with larger bindings) and takes seconds"]
+fn the_largest_products_are_exact() {
+    let Some((gpu, mul)) = open("largest exact") else {
+        return;
+    };
+    let max = HugeMul::max_product_limbs(&gpu);
+    eprintln!(
+        "device admits products of up to {max} limbs ({} bytes)",
+        4 * max
+    );
+    let mut rng = XorShift64::new(55);
+
+    for n in [10_381_026, max / 2] {
+        let ones = vec![u32::MAX; n];
+        let started = std::time::Instant::now();
+        let product = pollster::block_on(mul.mul_limbs_async(&gpu, &ones, &ones)).expect("ones");
+        eprintln!(
+            "all ones, {n} limbs each: {:.3} s",
+            started.elapsed().as_secs_f64()
+        );
+        assert_eq!(product.len(), 2 * n);
+        assert_eq!(product[0], 1, "limb 0");
+        assert!(product[1..n].iter().all(|&l| l == 0), "limbs 1..n are zero");
+        assert_eq!(product[n], 0xFFFF_FFFE, "limb n");
+        assert!(
+            product[n + 1..].iter().all(|&l| l == u32::MAX),
+            "limbs above n are all ones"
+        );
+    }
+
+    for n in [10_381_026, max / 2 - 2] {
+        let (a, b) = (operand(&mut rng, n, 4), operand(&mut rng, n, 4));
+        let width = 2 * n + 2;
+        let sum = padded(
+            &megamath::arith::hugeint::limbs::add(&padded(&a, n + 1), &padded(&b, n + 1)).0,
+            n + 1,
+        );
+        let started = std::time::Instant::now();
+        let mut products = Vec::new();
+        for (x, y) in [(&sum, &sum), (&a, &a), (&b, &b), (&a, &b)] {
+            products.push(pollster::block_on(mul.mul_limbs_async(&gpu, x, y)).expect("product"));
+        }
+        eprintln!(
+            "identity, {n} random limbs each (4 products): {:.3} s",
+            started.elapsed().as_secs_f64()
+        );
+        let [square_of_sum, aa, bb, ab] = <[Vec<u32>; 4]>::try_from(products).unwrap();
+        let add = |x: &[u32], y: &[u32]| {
+            let (out, carry) =
+                megamath::arith::hugeint::limbs::add(&padded(x, width), &padded(y, width));
+            assert!(!carry, "the sum fits {width} limbs");
+            out
+        };
+        let rhs = add(&add(&aa, &bb), &add(&ab, &ab));
+        assert_eq!(square_of_sum.len(), width);
+        let at = square_of_sum.iter().zip(&rhs).position(|(l, r)| l != r);
+        assert_eq!(
+            at, None,
+            "(a+b)^2 differs from a^2 + 2ab + b^2 at limb {at:?} ({n} limbs)"
+        );
+    }
+}
+
+/// The CPU ladder past the largest single transform: operands of 2^25 + 1 limbs (about 3.2e8 decimal
+/// digits each) have a convolution of 2^26 + 1 points, one over what the primes support, so
+/// `mul_limbs` splits the longer operand (this is the path that used to fall back to Karatsuba).
+/// Random operands are checked by residues; all-ones operands exactly. Single thread, minutes, and
+/// about 2 GiB of memory.
+///
+/// Run: `cargo test -p megamath --test hugemul --release -- --ignored --nocapture --test-threads=1 beyond_one_cpu`
+#[test]
+#[ignore = "manual: single thread, minutes, about 2 GiB of memory"]
+fn a_product_beyond_one_cpu_transform_is_split_and_checked() {
+    use megamath::arith::hugeint::{Thresholds, mul_limbs};
+    let n = (1usize << 25) + 1;
+    assert!(
+        ntt::check_len(n, n).is_err(),
+        "this size must need the split"
+    );
+    let mut rng = XorShift64::new(77);
+
+    let ones = vec![u32::MAX; n];
+    let started = std::time::Instant::now();
+    let product = mul_limbs(&ones, &ones, &Thresholds::default());
+    eprintln!(
+        "all ones, {n} limbs each: {:.1} s",
+        started.elapsed().as_secs_f64()
+    );
+    assert_eq!(product.len(), 2 * n);
+    assert_eq!(product[0], 1, "limb 0");
+    assert!(product[1..n].iter().all(|&l| l == 0), "limbs 1..n are zero");
+    assert_eq!(product[n], 0xFFFF_FFFE, "limb n");
+    assert!(
+        product[n + 1..].iter().all(|&l| l == u32::MAX),
+        "limbs above n"
+    );
+    drop((product, ones));
+
+    let (x, y) = (operand(&mut rng, n, 4), operand(&mut rng, n, 4));
+    let started = std::time::Instant::now();
+    let product = mul_limbs(&x, &y, &Thresholds::default());
+    eprintln!(
+        "random, {n} limbs each: {:.1} s",
+        started.elapsed().as_secs_f64()
+    );
+    assert_eq!(product.len(), 2 * n);
+    residues_agree(&x, &y, &product, "random, split on the CPU");
+}
+
 #[test]
 fn the_front_door_accepts_every_kind_of_operand_and_keeps_the_sign() {
     use num_bigint::BigInt;
